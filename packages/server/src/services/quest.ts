@@ -30,6 +30,7 @@ import { applyCardRelease, cardReleaseForCard } from './cardRelease.ts';
 import { unlockCardStories } from './cardStories.ts';
 import { ConditionEvaluator } from './conditions.ts';
 import { reconcileHierarchyNotification } from './hierarchy.ts';
+import { towerRanking } from './questTowerRanking.ts';
 import { opponentInfoForRoster } from './opponent.ts';
 import { advanceUserMissions, MissionType, reachUserMissions } from './missionProgress.ts';
 import { getItemAmount, spendItem } from './inventory.ts';
@@ -67,8 +68,8 @@ import type { Decoded } from '@sumire-sr/protocol/runtime/proto.ts';
  *              GetLatestClearLiveResultResponse), no new table.
  *
  * Main quests are sequential: an area unlocks once every earlier main area has
- * every quest cleared (Solis `loadQuestCatalog`). Contest/tower rankings,
- * StartBulkDaily, ListDaily, ListContest, ListTower*, TowerTop and the score
+ * every quest cleared (Solis `loadQuestCatalog`). Contest rankings,
+ * StartBulkDaily, ListDaily, ListContest and the score
  * replay endpoints remain unported.
  */
 
@@ -259,7 +260,7 @@ export async function loadQuestCatalog(
       if (!(await evaluator.satisfied(s(q.ViewConditionId)))) continue;
       const canPlay = await evaluator.satisfied(s(q.UnlockConditionId));
       const row: Decoded = { __msg: QUEST_INFO_MSG, QuestId: id, Cleared: cleared(id), IsPlayable: info.Unlocked && canPlay } as Decoded;
-      if (n(q.ClearScore) === 0 && (type === AREA_MAIN || type === AREA_TOWER)) {
+      if (n(q.ClearScore) === 0 && (type === AREA_MAIN || isTower)) {
         // Known boss rosters are safe to preview; a missing roster must not hide the catalog.
         const opponent = opponentInfoForRoster(id);
         if (opponent !== undefined) row.OpponentInfo = opponent;
@@ -1047,6 +1048,55 @@ register(
       } as Decoded;
     });
   },
+  { ownsState: true },
+);
+
+register(
+  'Quest:TowerTop',
+  (ctx) => withQuestPlayer(ctx, 'Quest:TowerTop', (playerId) =>
+    withPlayerTx(playerId, async (tx) => {
+      const catalog = await loadQuestCatalog(playerId, Date.now(), emptyUpdated(), tx);
+      const hierarchy = await reconcileHierarchyNotification(playerId, tx);
+      return {
+        __msg: 'Solis.Common.Proto.Api.QuestTowerTopResponse',
+        TowerArea: catalog.tower ?? undefined,
+        SubTowerAreas: catalog.subTowers,
+        HierarchyNotiInfo: hierarchy.info,
+      };
+    }),
+  ),
+  { ownsState: true },
+);
+
+register(
+  'Quest:ListTower',
+  (ctx) => withQuestPlayer(ctx, 'Quest:ListTower', (playerId) =>
+    withPlayerTx(playerId, async (tx) => {
+      const updated = emptyUpdated();
+      const catalog = await loadQuestCatalog(playerId, Date.now(), updated, tx);
+      return {
+        __msg: 'Solis.Common.Proto.Api.QuestListTowerResponse',
+        Area: catalog.tower?.Area,
+        CommonResponse: emptyCommon(compactUpdated(updated)),
+      };
+    }),
+  ),
+  { ownsState: true },
+);
+
+register(
+  'Quest:ListTowerRanking',
+  (ctx) => withQuestPlayer(ctx, 'Quest:ListTowerRanking', async (playerId) => {
+    const area = await getArea(s(ctx.request?.AreaId));
+    if (!area || (area.Type !== AREA_TOWER && area.Type !== AREA_SUB_TOWER)) {
+      throw new Error('Quest:ListTowerRanking: a tower AreaId is required');
+    }
+    return {
+      __msg: 'Solis.Common.Proto.Api.QuestListTowerRankingResponse',
+      ...await towerRanking(playerId, idArray(area.QuestIds), latestClearField, db),
+      CommonResponse: emptyCommon(emptyUpdated()),
+    };
+  }),
   { ownsState: true },
 );
 

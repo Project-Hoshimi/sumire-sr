@@ -150,6 +150,17 @@ check(
   firstMainArea?.Quests?.[0]?.QuestId === 'qt-main-1-001-01' && Boolean(firstMainArea?.Quests?.[0]?.IsPlayable),
 );
 
+const towerTop = await questRpc('TowerTop');
+const towerList = await questRpc('ListTower');
+check('Quest:TowerTop and ListTower expose the same ordinary tower', Boolean(towerList.Area?.AreaId) &&
+  towerTop.TowerArea?.Area?.AreaId === towerList.Area.AreaId);
+check('Quest:TowerTop reports the current floor', Boolean(towerTop.TowerArea?.CurrentTowerQuestId));
+for (const tower of [towerTop.TowerArea, ...(towerTop.SubTowerAreas ?? [])]) {
+  const board = await questRpc('ListTowerRanking', { AreaId: tower.Area.AreaId });
+  check('Quest:ListTowerRanking counts all floors', board.TotalQuestNum >= tower.Area.Quests.length);
+  check('Quest:ListTowerRanking has no rank for a player without clears', !board.SelfHighestRank && !board.SelfQuestId);
+}
+
 const managerBeforeQuest = await managerRow();
 // The seeded account may already own every quest song; drop this one so the
 // unlock path is observable.
