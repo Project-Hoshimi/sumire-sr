@@ -1,3 +1,5 @@
+import { score64, scoreValue } from '../../live/score64.ts';
+import { simulateLive } from '../liveScoring.ts';
 // Shared live-battle runner for the race RPCs, modelled on
 // `services/marathon/quest.ts`: the engine decides the clear, the deck comes
 // from the race deck storage (`RaceDecks:<raceId>`), and a failed attempt only
@@ -15,9 +17,6 @@ import { randomBytes } from 'node:crypto';
 import type { Decoded } from '@sumire-sr/protocol/runtime/proto.ts';
 import type { Executor } from '../../db/tx.ts';
 import { db } from '../../db/client.ts';
-import { simulate } from '../../live/engine.ts';
-import type { Input } from '../../live/input.ts';
-import type { LiveResult } from '../../live/types.ts';
 import {
   loadLiveFormation,
   prepareLiveInput,
@@ -103,7 +102,7 @@ export interface RaceLiveRunOptions {
 
 export interface RaceLiveRun {
   result: Decoded;
-  score: number;
+  score: number | string;
   cleared: boolean;
   patterns: Decoded[];
   questLike: Decoded;
@@ -138,11 +137,11 @@ export async function runRaceLive(options: RaceLiveRunOptions): Promise<RaceLive
     exec,
     Object.keys(npcOptions).length > 0 ? npcOptions : undefined,
   );
-  const result = simulate(input as Input) as LiveResult;
+  const result = simulateLive(input);
   const playerResult = result.UserInfos?.[0]?.UserResult;
   if (!playerResult) throw new Error('live produced no player result');
-  const score = n(playerResult.Score);
-  if (score < 0) throw new Error('live score is negative');
+  const score = scoreValue(playerResult.Score);
+
   const patterns = questStartRankPatterns(questLike, RANK_PATTERN_AREA_TYPE_DAILY);
   const { rankType, plus } = questStartScoreRank(patterns, score);
   void raceId;

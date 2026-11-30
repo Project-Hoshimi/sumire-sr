@@ -1,3 +1,4 @@
+import { score64, scoreValue } from '../../live/score64.ts';
 // `Race:StartLivePanelQuest` and `Race:StartLiveAreaQuest`: run a race live and
 // apply the clear accounting.
 //
@@ -109,15 +110,15 @@ register(
         // ClearScore. `BeforeScore` is the total carried in by this attempt and
         // `UserRaceInfo.CurrentLivePanelScore` the total after it.
         const beforeScore = state.currentLivePanelScore;
-        const afterScore = beforeScore + run.score;
+        const afterScore = scoreValue(score64(beforeScore) + score64(run.score));
         // The engine compares a single attempt's score with `ClearScore`; the
         // panel quest re-decides on the cumulative total. `questLike` is the
         // race quest merged with the player's difficulty row, so this is the
         // same ClearScore the engine compared against. A ClearScore of 0 is a
         // versus quest (the engine compared the two sides instead), so keep the
         // engine's verdict there.
-        const clearScore = n(run.questLike.ClearScore);
-        const cleared = clearScore > 0 ? afterScore >= clearScore : run.cleared;
+        const clearScore = score64(run.questLike.ClearScore);
+        const cleared = clearScore > 0n ? score64(afterScore) >= clearScore : run.cleared;
         state.currentLivePanelScore = afterScore;
         // The live result screen reads `Result.Cleared`; report the panel's
         // decision, not just this attempt's score.
@@ -257,7 +258,7 @@ register(
           }
           const highScores = state.areaQuestHighScore[raceQuestId] ?? {};
           const key = String(difficultyNumber);
-          if (run.score > n(highScores[key])) highScores[key] = run.score;
+          if (score64(run.score) > score64(highScores[key])) highScores[key] = run.score;
           state.areaQuestHighScore[raceQuestId] = highScores;
         }
         await saveRaceState(playerId, raceId, state, tx);

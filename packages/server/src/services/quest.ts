@@ -48,7 +48,8 @@ import { listElements, getSingleton, putElements, putSingleton } from './playerS
 import { unlockLiveMusic } from './liveMusic.ts';
 import { commonResponse, reconcileLessonState } from './activity.ts';
 import { PCG, Rand } from '../live/pcg.ts';
-import { simulate } from '../live/engine.ts';
+import { simulateLive } from './liveScoring.ts';
+import { score64, scoreValue, type LiveInteger } from '../live/score64.ts';
 import type { Input } from '../live/input.ts';
 import type { LiveResult } from '../live/types.ts';
 import type { Decoded } from '@sumire-sr/protocol/runtime/proto.ts';
@@ -171,7 +172,7 @@ type Catalog = {
   contest: Decoded | null;
   tower: Decoded | null;
   subTowers: Decoded[];
-  contestScore: number;
+  contestScore: LiveInteger;
   hasUnplayedContest: boolean;
   dailyPlayable: boolean;
   towerUnlocked: boolean;
@@ -276,10 +277,10 @@ export async function loadQuestCatalog(
         case AREA_DAILY:
         case AREA_CONTEST: {
           const stored = byUserQuest.get(id);
-          row.HighestScore = n(stored?.HighestScore);
+          row.HighestScore = scoreValue(stored?.HighestScore);
           row.RankType = n(stored?.HighestScoreRank);
-          if (n(row.HighestScore) > 0) {
-            const rank = questStartScoreRank(questStartRankPatterns(q, type), n(row.HighestScore));
+          if (score64(row.HighestScore) > 0n) {
+            const rank = questStartScoreRank(questStartRankPatterns(q, type), scoreValue(row.HighestScore));
             row.RankType = rank.rankType;
             row.Plus = rank.plus;
           }
@@ -292,7 +293,7 @@ export async function loadQuestCatalog(
             result.dailyPlayable = result.dailyPlayable || n(row.PlayableCount) > 0;
           }
           if (type === AREA_CONTEST) {
-            result.contestScore += n(row.HighestScore);
+            result.contestScore = scoreValue(score64(result.contestScore) + score64(row.HighestScore));
             result.hasUnplayedContest = result.hasUnplayedContest || (row.IsPlayable === true && row.Cleared !== true);
           }
           break;
@@ -484,9 +485,9 @@ export function questStartRankPatterns(quest: Decoded, areaType: number): Decode
 }
 
 /** Solis `questStartScoreRank`: patterns are ordered by descending threshold. */
-export function questStartScoreRank(patterns: Decoded[], score: number): { rankType: number; plus: number } {
+export function questStartScoreRank(patterns: Decoded[], score: LiveInteger): { rankType: number; plus: number } {
   for (const p of patterns) {
-    if (score >= n(p.ThresholdScore)) return { rankType: n(p.RankType), plus: n(p.Plus) };
+    if (score64(score) >= score64(p.ThresholdScore)) return { rankType: n(p.RankType), plus: n(p.Plus) };
   }
   return { rankType: patterns.length > 0 ? RANK_D : RANK_UNKNOWN, plus: 0 };
 }
@@ -598,7 +599,7 @@ export async function settleQuestCharacters(
   quest: Decoded,
   setting: Decoded | null,
   input: Input,
-  result: LiveResult,
+  result: LiveResult<LiveInteger>,
   reward: Decoded,
   updated: Decoded,
   exec: Executor,
@@ -729,7 +730,7 @@ async function settleQuestMissions(
   quest: Decoded,
   area: Decoded,
   input: Input,
-  result: LiveResult,
+  result: LiveResult<LiveInteger>,
   updated: Decoded,
   exec: Executor,
 ): Promise<void> {
@@ -739,8 +740,8 @@ async function settleQuestMissions(
     if (type === 0) continue;
     put(await advanceUserMissions(playerId, type, n(req.PlayCount), targets, exec));
   }
-  const score = n(result.UserInfos?.[0]?.UserResult?.Score);
-  if (score > 0) put(await reachUserMissions(playerId, MissionType.QuestAllScoreAchievement, score, targets, exec));
+  const score = scoreValue(result.UserInfos?.[0]?.UserResult?.Score);
+  if (score64(score) > 0n) put(await reachUserMissions(playerId, MissionType.QuestAllScoreAchievement, score, targets, exec));
   const achievement = AREA_CLEAR_ACHIEVEMENT[n(area.Type)] ?? 0;
   if (achievement === 0) return;
   const clears = new Map((await listElements(playerId, 'Areas', exec)).map((row) => [s(row.AreaId), n(row.ClearQuestCount)]));
@@ -862,11 +863,10 @@ register(
 
         const formation = await loadLiveFormation(playerId, deckNumber, tx);
         const input = await prepareLiveInput(playerId, req, quest as Parameters<typeof prepareLiveInput>[2], seed, formation, tx);
-        const result = simulate(input) as LiveResult;
+        const result = simulateLive(input);
         const playerResult = result.UserInfos?.[0]?.UserResult;
         if (!playerResult) throw new Error('live produced no player result');
-        const score = n(playerResult.Score);
-        if (score < 0) throw new Error('live score is negative');
+        const score = scoreValue(playerResult.Score);
         const patterns = questStartRankPatterns(quest, areaType);
         let { rankType, plus } = questStartScoreRank(patterns, score);
         if (areaType !== AREA_DAILY && areaType !== AREA_CONTEST) {
@@ -875,7 +875,7 @@ register(
         }
         const reward = { __msg: QUEST_REWARD_MSG } as Decoded;
         const wasCleared = n(old.LastClearedTime) > 0;
-        const isBest = result.Cleared === true && score > n(old.HighestScore);
+        const isBest = result.Cleared === true && score64(score) > score64(old.HighestScore);
 
         if (result.Cleared === true) {
           let managerBonus = 0;
@@ -975,7 +975,7 @@ register(
           RankType: rankType,
           RankPlus: plus,
           RankPatterns: patterns,
-          HighestScore: n(old.HighestScore),
+          HighestScore: scoreValue(old.HighestScore),
           HighestRank: 0,
           CommonResponse: emptyCommon(compactUpdated(updated)),
         } as Decoded;
@@ -1177,7 +1177,7 @@ register(
         const user = await getSingleton(playerId, 'User', db);
         clears.push({
           __msg: QUEST_CLEAR_INFO_MSG,
-          Score: n(userResult.Score),
+          Score: scoreValue(userResult.Score),
           UserName: s(user?.Name),
           DeckName: s((userInfo?.UserDeck as Decoded | undefined)?.DeckName),
           Cards: toArray((userInfo?.UserDeck as Decoded | undefined)?.Cards),

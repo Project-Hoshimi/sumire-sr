@@ -14,7 +14,7 @@ import { accounts, players, playerEntities, playerLessonProgress } from './db/sc
 import { masterQuest } from './db/masterSchema.ts';
 import { mintToken } from './auth/jwt.ts';
 import { getCorpusResponse } from './services/replay/corpus.ts';
-import { listElements, loadOrSeed, removeElements } from './services/playerState.ts';
+import { listElements, loadOrSeed, putElements, removeElements } from './services/playerState.ts';
 import { dispatchRpc } from './services/router.ts';
 import './services/all.ts';
 
@@ -67,6 +67,17 @@ if (!templateBytes || !templateShape) {
 }
 const seedTemplate = decodeMessage(templateShape, new Reader(Uint8Array.from(templateBytes)));
 await loadOrSeed(SERVER_USER_ID, seedTemplate);
+
+await db.transaction(async tx => {
+  const zero = { CharacterId: 'questtest-zero-audience', AudienceCandidateAmount: 0 };
+  const absent = { CharacterId: 'questtest-missing-audience' };
+  await putElements(SERVER_USER_ID, 'Characters', [zero, absent], tx);
+  const characters = await listElements(SERVER_USER_ID, 'Characters', tx);
+  check('quest: the stored Battle audience distinguishes zero from omission',
+    characters.some(c => c.CharacterId === zero.CharacterId && c.AudienceCandidateAmount === 0) &&
+    characters.some(c => c.CharacterId === absent.CharacterId && c.AudienceCandidateAmount === undefined));
+  await removeElements(SERVER_USER_ID, 'Characters', [zero, absent], tx);
+});
 
 const questToken = mintToken({ sub: TEST_ACCOUNT_ID, seedId: TEST_PUBLIC_USER_ID });
 const questAuth = {

@@ -10,6 +10,7 @@ import { dispatchRpc } from './services/router.ts';
 import { GRPC_STATUS, ERROR_CODE, ERROR_ACTION, NOT_IMPLEMENTED_MESSAGE, encodeBinHeader, encodeGrpcMessage, isAppRpcError, isNotImplementedError, isUnauthenticatedError } from './services/errors.ts';
 import { publicKeyFingerprint } from './auth/jwt.ts';
 import { ensureTlsCert } from './tls.ts';
+import { liveEngine } from './services/liveScoring.ts';
 import { registerFirebaseEmu } from './firebaseEmu.ts';
 import { registerFirebaseStorage } from './firebaseStorage.ts';
 import { registerNarrativePendingRoute } from './services/narrativePending.ts';
@@ -447,6 +448,7 @@ export function buildServer(): FastifyInstance {
 }
 
 export async function start() {
+  console.log('[live] scoring engine', { engine: liveEngine() });
   // Load the signing key at boot, not on the first request: the "[jwt] key
   // pair from …" line (or the loud WARNING when a new key is generated) must be
   // visible in the server log next to "Server listening".
