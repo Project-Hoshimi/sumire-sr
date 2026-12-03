@@ -1,5 +1,5 @@
 import { score64, scoreValue } from '../../live/score64.ts';
-import { simulateLive } from '../liveScoring.ts';
+import { simulateChallenge } from '../failedLive.ts';
 /**
  * Marathon:StartQuest. Modelled on Quest:Start (`../quest.ts`): the live is run
  * server-side from the marathon quest and difficulty master rows, rewards come
@@ -244,7 +244,9 @@ register(
           { playerId, effects, bonusSkills, skipped },
           'marathon live bonus effects',
         );
-        const result = simulateLive(input);
+        const result = await simulateChallenge(input, formation, {
+          playerId, tx, stage: [RPC, marathonId, window.startTime, marathonQuestId, difficultyNumber, npcRosterId ?? ''],
+        });
         const playerResult = result.UserInfos?.[0]?.UserResult;
         if (!playerResult) throw new Error('live produced no player result');
         const score = scoreValue(playerResult.Score);

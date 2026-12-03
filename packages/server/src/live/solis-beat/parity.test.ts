@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { photoFitsCharacter } from '../equipment.ts';
+import type { PreparedLiveInput } from '../input.ts';
+import { emptyCardData } from '../legacy/engine.ts';
+import { prepareSolisBeat } from './engine.ts';
 import { simulateBattleLive } from './battle.ts';
 import { GoRand } from './random.ts';
 import { staminaScoreRate } from './scoreMath.ts';
@@ -83,6 +86,21 @@ test('a 31-bit draw and a 63-bit draw advance the same seeded stream as Go', () 
 
 test('paid stamina preserves the reference rounding at high skill rates', () => {
   assert.equal(staminaScoreRate(9_007_199_254_740_993n, 1061n), 9_650_969_676_329_458n);
+});
+
+test('each service match owns its master tables', () => {
+  const cards = Array.from({ length: 5 }, (_, i) => ({ Index: i + 1, CardId: 'card-' + i }));
+  const input: PreparedLiveInput = {
+    Quest: { Id: 'first' }, Setting: {}, Chart: [], Pressure: {}, music: { Id: 'music' },
+    Users: [{ UserDeck: { Cards: cards } }], Cards: new Map(cards.map(c => [c.Index, emptyCardData()])),
+    Skills: new Map(), Efficacies: new Map(), Triggers: new Map(), Targets: new Map(),
+    AudienceAdvantages: [], ComboAdvantages: [], StaminaConsumption: [], referenceChart: [],
+    characters: [], advantage: null, Seed: 1n,
+  };
+  const first = prepareSolisBeat(input);
+  const second = prepareSolisBeat({ ...input, Quest: { Id: 'second' } });
+  assert.deepEqual([...first.master.Quests.keys()], ['first']);
+  assert.deepEqual([...second.master.Quests.keys()], ['second']);
 });
 
 test('photo eligibility uses the character on the card and accepts unrestricted photos', () => {

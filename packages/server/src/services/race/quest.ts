@@ -93,6 +93,9 @@ register(
         }
 
         const run = await runRaceLive({
+          // Returning to this square after a clear begins a new cumulative challenge.
+          challenge: [RPC, window.startTime, areaId, state.panelNumber, state.totalClearPanelCount],
+          beforeScore: state.currentLivePanelScore,
           playerId,
           raceId,
           config,
@@ -111,18 +114,8 @@ register(
         // `UserRaceInfo.CurrentLivePanelScore` the total after it.
         const beforeScore = state.currentLivePanelScore;
         const afterScore = scoreValue(score64(beforeScore) + score64(run.score));
-        // The engine compares a single attempt's score with `ClearScore`; the
-        // panel quest re-decides on the cumulative total. `questLike` is the
-        // race quest merged with the player's difficulty row, so this is the
-        // same ClearScore the engine compared against. A ClearScore of 0 is a
-        // versus quest (the engine compared the two sides instead), so keep the
-        // engine's verdict there.
-        const clearScore = score64(run.questLike.ClearScore);
-        const cleared = clearScore > 0n ? score64(afterScore) >= clearScore : run.cleared;
+        const cleared = run.cleared;
         state.currentLivePanelScore = afterScore;
-        // The live result screen reads `Result.Cleared`; report the panel's
-        // decision, not just this attempt's score.
-        if (run.result.Cleared !== cleared) run.result.Cleared = cleared;
         // Officially every card used in a VENUS panel live goes on cool time,
         // whether the live cleared or failed: a retry must use other cards or
         // wait / pay ResetCardCoolTime, so a failed live cannot hand the deck
@@ -216,6 +209,7 @@ register(
 
         const formation = await loadRaceFormation(playerId, raceId, deckNumber, tx);
         const run = await runRaceLive({
+          challenge: [RPC, window.startTime],
           playerId,
           raceId,
           config,

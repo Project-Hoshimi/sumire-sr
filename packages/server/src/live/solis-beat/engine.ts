@@ -21,13 +21,20 @@ function matchSupplements(): Supplements {
     const critical = join(dir, 'quest_critical_threshold_supplement.json');
     if (existsSync(music)) loadMusicBeatRateSupplement(music, master);
     if (existsSync(critical)) loadQuestCriticalThresholdSupplement(critical, master);
-    supplements = master;
+    supplements = {
+      MusicBeatRateOverrides: master.MusicBeatRateOverrides,
+      MusicBeatRateUnverified: master.MusicBeatRateUnverified,
+      QuestCriticalThresholds: master.QuestCriticalThresholds,
+    };
   }
   return supplements;
 }
 
-export function simulate(input: PreparedLiveInput) {
-  const match = prepareMatch(input, matchSupplements());
+export function prepareSolisBeat(input: PreparedLiveInput) {
+  return prepareMatch(input, matchSupplements());
+}
+
+export function simulate(input: PreparedLiveInput, match = prepareSolisBeat(input)) {
   const report = match.mode === 'solo'
     ? evaluateSoloLive(match.input, match.master)
     : simulateBattleLive(match.input, match.master);

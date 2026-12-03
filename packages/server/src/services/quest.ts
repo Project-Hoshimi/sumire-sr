@@ -48,7 +48,7 @@ import { listElements, getSingleton, putElements, putSingleton } from './playerS
 import { unlockLiveMusic } from './liveMusic.ts';
 import { commonResponse, reconcileLessonState } from './activity.ts';
 import { PCG, Rand } from '../live/pcg.ts';
-import { simulateLive } from './liveScoring.ts';
+import { simulateChallenge } from './failedLive.ts';
 import { score64, scoreValue, type LiveInteger } from '../live/score64.ts';
 import type { Input } from '../live/input.ts';
 import type { LiveResult } from '../live/types.ts';
@@ -863,7 +863,7 @@ register(
 
         const formation = await loadLiveFormation(playerId, deckNumber, tx);
         const input = await prepareLiveInput(playerId, req, quest as Parameters<typeof prepareLiveInput>[2], seed, formation, tx);
-        const result = simulateLive(input);
+        const result = await simulateChallenge(input, formation, { playerId, tx, stage: ['Quest:Start', areaType, questId] });
         const playerResult = result.UserInfos?.[0]?.UserResult;
         if (!playerResult) throw new Error('live produced no player result');
         const score = scoreValue(playerResult.Score);
