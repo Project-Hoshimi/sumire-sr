@@ -5,8 +5,11 @@
 // Every test puts the rows it touched back (an empty sync restores the
 // pristine master), because the throwaway DB is shared by the test files.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { and, eq, sql } from 'drizzle-orm';
+import { DATA_DIR } from '../../config.ts';
 import { client, db } from '../../db/client.ts';
 import { readStructuredRows, toDbRow } from '../../db/masterTables.ts';
 import {
@@ -21,6 +24,11 @@ const QUEST_ID = 'race-qt-22-0228-medal';
 const QUEST_TABLE = 'RaceQuest';
 const INSERT_ID = 'sumire-ovr-test';
 const INSERT_RACE_ID = 'sumire-ovr-test-race';
+
+// The set tests resolve the pristine row from the generated phaseA2 master
+// data; CI runs without game data, so they skip instead of failing on ENOENT.
+const hasMasterData = existsSync(join(DATA_DIR, 'phaseA2', 'out', 'structured', 'RaceQuest.json'));
+const masterSkip = hasMasterData ? false : 'generated phaseA2 master data unavailable';
 
 const noop = (): void => {};
 
@@ -93,7 +101,7 @@ function insertRewardRow(): MasterFinalRow & { kind: 'insert' } {
   };
 }
 
-test('a set writes only the overridden columns and an empty sync restores the row', async (t) => {
+test('a set writes only the overridden columns and an empty sync restores the row', { skip: masterSkip }, async (t) => {
   if (!available) return t.skip('dev postgres is not reachable; run `npm run db:migrate` and retry');
   const pristine = questPristine(QUEST_ID);
   const otherId = questRows().find((row) => row.Id !== QUEST_ID)!.Id as string;
@@ -181,7 +189,7 @@ test('a client-only table is skipped and reported', async (t) => {
   assert.deepEqual(await appliedRows(), []);
 });
 
-test('applied rows track each sync and a repeat sync is a no-op in effect', async (t) => {
+test('applied rows track each sync and a repeat sync is a no-op in effect', { skip: masterSkip }, async (t) => {
   if (!available) return t.skip('dev postgres is not reachable; run `npm run db:migrate` and retry');
   const final = setQuestRow(QUEST_ID, { MusicId: 'music-ovr-test-repeat' });
   try {
@@ -201,7 +209,7 @@ test('applied rows track each sync and a repeat sync is a no-op in effect', asyn
   }
 });
 
-test('the sync is atomic: a mid-sync failure leaves the DB untouched', async (t) => {
+test('the sync is atomic: a mid-sync failure leaves the DB untouched', { skip: masterSkip }, async (t) => {
   if (!available) return t.skip('dev postgres is not reachable; run `npm run db:migrate` and retry');
   const first = setQuestRow(QUEST_ID, { MusicId: 'music-ovr-test-atomic' });
   try {
