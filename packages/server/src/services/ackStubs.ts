@@ -20,6 +20,12 @@ function emptyCommon(): Decoded {
 
 export const ACK_STUBS: ReadonlyArray<{ name: string; responseMsg: string; hasCommon: boolean; todo: string }> = [
   {
+    name: 'Advertisement:Start',
+    responseMsg: 'Solis.Common.Proto.Api.AdvertisementStartResponse',
+    hasCommon: true,
+    todo: 'Acknowledges an ad start. A full implementation may need watch-type limits and reward state.',
+  },
+  {
     name: 'Anniversary:OutputTransitionLog',
     responseMsg: 'Solis.Common.Proto.Api.AnniversaryOutputTransitionLogResponse',
     hasCommon: true,
