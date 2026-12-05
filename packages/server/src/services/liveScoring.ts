@@ -3,8 +3,8 @@ import { simulate as simulateLegacy } from '../live/legacy/engine.ts';
 import { simulate as simulateSolisBeat, type prepareSolisBeat } from '../live/solis-beat/engine.ts';
 
 export function liveEngine(value = process.env.SUMIRE_LIVE_ENGINE): 'legacy' | 'solis-beat' {
-  if (value === undefined || value === 'legacy') return 'legacy';
-  if (value === 'solis-beat') return value;
+  if (value === 'legacy') return 'legacy';
+  if (value === undefined || value === 'solis-beat') return 'solis-beat';
   throw new Error('SUMIRE_LIVE_ENGINE must be legacy or solis-beat');
 }
 

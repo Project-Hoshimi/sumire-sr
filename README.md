@@ -84,7 +84,7 @@ Never commit real account tokens, captures, or personal data into this repositor
 
 ### Live scoring
 
-Set `SUMIRE_LIVE_ENGINE` in the repository's `.env` to choose how the server scores Quest, Marathon, and Race Lives. The default, `legacy`, uses the original TypeScript simulator. Set it to `solis-beat` to use the TypeScript port of SolisBeatEngine for solo and battle Lives.
+Set `SUMIRE_LIVE_ENGINE` in the repository's `.env` to choose how the server scores Quest, Marathon, and Race Lives. The default, `solis-beat`, uses the TypeScript port of SolisBeatEngine for solo and battle Lives. Set it to `legacy` to use the original TypeScript simulator.
 
 Restart the Node server after changing the setting. With Docker Compose, run `docker compose up -d server` to apply it. The startup log shows the active engine.
 
