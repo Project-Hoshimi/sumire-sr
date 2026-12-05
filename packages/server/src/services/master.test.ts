@@ -38,7 +38,7 @@ writeFileSync(join(root, 'phaseA2', 'blobs_probe', 'RaidQuest.json'), JSON.strin
 process.env.SUMIRE_DATA_DIR = root;
 
 const { getHandler } = await import('./handlers.ts');
-await import('./master.ts');
+const { currentMasterVersion } = await import('./master.ts');
 const { config } = await import('../config.ts');
 
 const ctx = () => ({ fastifyReq: { log: { info() {} } } }) as any;
@@ -89,6 +89,25 @@ test('a non-"1" flag value keeps the probe off', async () => {
     const res = await masterGet();
     assert.equal(res.MasterTag.MasterTagPacks.length, 1);
     assert.equal(res.MasterTag.Version, VERSION);
+  } finally {
+    delete process.env.SUMIRE_MASTER_PROBE_RAIDQUEST;
+  }
+});
+
+test('Master:GetVersion returns exactly the Version Master:Get advertises', async () => {
+  delete process.env.SUMIRE_MASTER_PROBE_RAIDQUEST;
+  const res = await masterGet();
+  assert.equal(currentMasterVersion(), res.MasterTag.Version);
+  assert.equal(currentMasterVersion(), VERSION);
+
+  process.env.SUMIRE_MASTER_PROBE_RAIDQUEST = '1';
+  try {
+    const probed = await masterGet();
+    assert.equal(currentMasterVersion(), probed.MasterTag.Version);
+    assert.equal(
+      currentMasterVersion(),
+      createHash('sha256').update(`${VERSION}:probe-raidquest`).digest('hex'),
+    );
   } finally {
     delete process.env.SUMIRE_MASTER_PROBE_RAIDQUEST;
   }

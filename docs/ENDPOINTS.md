@@ -33,8 +33,8 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | Activity | StartRefresh | missing |
 | Activity | UsePromotionItem | unrated |
 | Activity | UseRefreshItem | missing |
-| Advertisement | End | missing |
-| Advertisement | Start | missing |
+| Advertisement | End | stub |
+| Advertisement | Start | stub |
 | Anniversary | OutputTransitionLog | stub |
 | Auth | Create | unrated |
 | Auth | Delete | missing |
@@ -100,8 +100,8 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | Dice | Top | missing |
 | Dice | UseItem | missing |
 | Dice | UseStaminaRecoveryItem | missing |
-| Division | List | missing |
-| Division | Move | missing |
+| Division | List | stub |
+| Division | Move | stub |
 | Dokan | List | stub |
 | Dokan | OutputWatchedLog | unrated |
 | Dokan | SetWatched | unrated |
@@ -195,7 +195,7 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | League | ListPointRanking | missing |
 | League | SaveDeck | missing |
 | League | Top | missing |
-| LoginBonus | List | missing |
+| LoginBonus | List | stub |
 | LoginBonus | Receive | unrated |
 | Love | Finish | unrated |
 | Love | GetMainCharacter | unrated |
@@ -237,12 +237,12 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | Marathon | UseRaidStaminaRecoveryItem | stub |
 | Market | ListItem | unrated |
 | Market | Purchase | unrated |
-| Market | Reset | missing |
+| Market | Reset | unrated |
 | Master | Get | sandbox-ok |
 | Master | GetHelpCategory | unrated |
 | Master | GetInquiryTemplate | unrated |
-| Master | GetVersion | missing |
-| Master | Rule | missing |
+| Master | GetVersion | stub |
+| Master | Rule | stub |
 | Message | Finish | unrated |
 | Message | ListGroup | unrated |
 | Message | Receive | unrated |
@@ -332,13 +332,13 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | Quest | ListDaily | missing |
 | Quest | ListLatestClear | unrated |
 | Quest | ListMain | unrated |
-| Quest | ListTower | missing |
-| Quest | ListTowerRanking | missing |
+| Quest | ListTower | unrated |
+| Quest | ListTowerRanking | unrated |
 | Quest | OutputLiveResultDetailLog | stub |
 | Quest | Start | unrated |
 | Quest | StartBulkDaily | missing |
 | Quest | Top | unrated |
-| Quest | TowerTop | missing |
+| Quest | TowerTop | unrated |
 | Race | EnhanceLiveBonus | stub |
 | Race | ListDeck | stub |
 | Race | ListQuestAsset | stub |
@@ -355,7 +355,7 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | Roulette | Draw | missing |
 | Roulette | Top | missing |
 | Salary | GetPayslip | stub |
-| Salary | Pay | missing |
+| Salary | Pay | stub |
 | Satellite | InitCode | missing |
 | Shelf | AlbumTop | unrated |
 | Shelf | CheckShooting | unrated |
@@ -435,7 +435,7 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | Tutorial | StartFanEvent | missing |
 | Tutorial | StartQuest | unrated |
 | User | Get | sandbox-ok |
-| User | ProvideExternalReward | missing |
+| User | ProvideExternalReward | stub |
 | Warning | SetDisplayed | stub |
 
-**Totals:** 425 endpoints — 0 parity, 17 sandbox-ok, 44 stub, 206 unrated, 158 missing.
+**Totals:** 425 endpoints — 0 parity, 17 sandbox-ok, 53 stub, 210 unrated, 145 missing.

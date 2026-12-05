@@ -7,12 +7,20 @@ import { getCorpusResponses } from './replay/corpus.ts';
 import { applyRewardRefs } from '../master/reward.ts';
 import { spendCurrency } from './currency.ts';
 import { attachPlayerBalance } from './playerState.ts';
-import { getPurchaseCount, incrementPurchase, listPurchaseCounts } from './purchases.ts';
+import {
+  clearPurchases,
+  getPurchaseCount,
+  incrementPurchase,
+  listPurchaseCounts,
+} from './purchases.ts';
+import { RpcError, GRPC_STATUS } from './errors.ts';
 import { msgRegistry, decodeMessage, Reader } from '@sumire-sr/protocol/runtime/proto.ts';
 import type { Decoded } from '@sumire-sr/protocol/runtime/proto.ts';
+import type { Executor } from '../db/tx.ts';
 
 const LIST_RESPONSE_MSG = 'Solis.Common.Proto.Api.MarketListItemResponse';
 const PURCHASE_RESPONSE_MSG = 'Solis.Common.Proto.Api.MarketPurchaseResponse';
+const RESET_RESPONSE_MSG = 'Solis.Common.Proto.Api.MarketResetResponse';
 const COMMON_RESPONSE_MSG = 'Solis.Common.Proto.Api.CommonResponse';
 const UPDATED_DATA_MSG = 'Solis.Common.Proto.Api.UpdatedData';
 const DELETED_DATA_MSG = 'Solis.Common.Proto.Api.DeletedData';
@@ -20,6 +28,53 @@ const DELETED_DATA_MSG = 'Solis.Common.Proto.Api.DeletedData';
 const PURCHASE_KIND = 'market';
 const RESOURCE_GOLD = 8;
 const RESOURCE_STONE = 15;
+
+/** Purchase kind holding the free/paid market reset counters. */
+export const RESET_KIND = 'market-reset';
+/** Paid resets allowed per JST day. */
+export const PAID_RESET_LIMIT = 10;
+/** Fallback stone cost when the corpus list carries no RequiredResetStoneAmount. */
+export const DEFAULT_RESET_STONE = 50;
+
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const HALF_DAY_MS = 12 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Start of the current JST half-day (00:00 or 12:00 JST) as epoch ms. */
+export function jstHalfDayStartMs(now: number): number {
+  const shifted = now + JST_OFFSET_MS;
+  return Math.floor(shifted / HALF_DAY_MS) * HALF_DAY_MS - JST_OFFSET_MS;
+}
+
+/** Start of the current JST day (00:00 JST) as epoch ms. */
+export function jstDayStartMs(now: number): number {
+  const shifted = now + JST_OFFSET_MS;
+  return Math.floor(shifted / DAY_MS) * DAY_MS - JST_OFFSET_MS;
+}
+
+/** Stone cost of one paid market reset, from the listed corpus entry. */
+export function requiredResetStone(): number {
+  return Number(marketListDecoded()?.RequiredResetStoneAmount) || DEFAULT_RESET_STONE;
+}
+
+/** Free/paid reset counters for the current half-day and day. */
+async function resetCounts(
+  playerId: string,
+  now: number,
+  exec: Executor = db,
+): Promise<{ freeRemain: 0 | 1; paidRemain: number }> {
+  const freeUsed = await getPurchaseCount(
+    playerId,
+    RESET_KIND,
+    `free:${jstHalfDayStartMs(now)}`,
+    exec,
+  );
+  const paidUsed = await getPurchaseCount(playerId, RESET_KIND, `paid:${jstDayStartMs(now)}`, exec);
+  return {
+    freeRemain: freeUsed > 0 ? 0 : 1,
+    paidRemain: Math.max(0, PAID_RESET_LIMIT - paidUsed),
+  };
+}
 
 function emptyCommon(): Decoded {
   return {
@@ -73,13 +128,14 @@ register(
       const soldOut = (counts.get(String(it.Number)) ?? 0) > 0;
       return { ...it, SoldOut: soldOut || undefined } as Decoded;
     });
+    const resets = await resetCounts(pl.id, Date.now());
     return {
       __msg: LIST_RESPONSE_MSG,
       MarketItems: adjusted,
       NextResetTime: decoded?.NextResetTime,
-      FreeResetRemainCount: decoded?.FreeResetRemainCount,
-      ResetRemainCount: decoded?.ResetRemainCount,
-      RequiredResetStoneAmount: decoded?.RequiredResetStoneAmount,
+      FreeResetRemainCount: resets.freeRemain,
+      ResetRemainCount: resets.paidRemain,
+      RequiredResetStoneAmount: requiredResetStone(),
       CommonResponse: emptyCommon(),
     } as Decoded;
   },
@@ -124,6 +180,62 @@ register(
       CommonResponse: {
         __msg: COMMON_RESPONSE_MSG,
         UpdatedData: applied.updated ?? ({ __msg: UPDATED_DATA_MSG } as Decoded),
+        DeletedData: { __msg: DELETED_DATA_MSG } as Decoded,
+      },
+    } as Decoded;
+  },
+  { ownsState: true },
+);
+
+// Items are not regenerated: the catalog is the corpus `Market:ListItem` list,
+// unlike solis `generateMarketItems`. A reset only clears the purchase rows so
+// every listed item is buyable again.
+register(
+  'Market:Reset',
+  async (ctx) => {
+    const pl = await resolvePlayer(accountIdOf(ctx));
+    const isFree = Boolean(ctx.request?.IsFree);
+    const now = Date.now();
+
+    const result = await withPlayerTx(pl.id, async (tx) => {
+      const counts = await resetCounts(pl.id, now, tx);
+      const updated = { __msg: UPDATED_DATA_MSG } as Decoded;
+
+      if (isFree) {
+        if (counts.freeRemain === 0) {
+          throw new RpcError(
+            'Market:Reset: free market reset is unavailable',
+            GRPC_STATUS.FAILED_PRECONDITION,
+          );
+        }
+        await incrementPurchase(pl.id, RESET_KIND, `free:${jstHalfDayStartMs(now)}`, tx);
+      } else {
+        if (counts.paidRemain === 0) {
+          throw new RpcError(
+            'Market:Reset: market reset limit reached',
+            GRPC_STATUS.FAILED_PRECONDITION,
+          );
+        }
+        await spendCurrency(pl.id, 'freeJewel', requiredResetStone(), tx);
+        await incrementPurchase(pl.id, RESET_KIND, `paid:${jstDayStartMs(now)}`, tx);
+        await attachPlayerBalance(pl.id, updated, tx);
+      }
+
+      await clearPurchases(pl.id, PURCHASE_KIND, tx);
+      const after = await resetCounts(pl.id, now, tx);
+      return { after, updated };
+    });
+
+    ctx.fastifyReq.log.info({ playerId: pl.id, isFree }, 'market reset (server-authoritative)');
+    return {
+      __msg: RESET_RESPONSE_MSG,
+      MarketItems: catalogItems().map((it) => ({ ...it, SoldOut: undefined }) as Decoded),
+      FreeResetRemainCount: result.after.freeRemain,
+      ResetRemainCount: result.after.paidRemain,
+      RequiredResetStoneAmount: requiredResetStone(),
+      CommonResponse: {
+        __msg: COMMON_RESPONSE_MSG,
+        UpdatedData: result.updated,
         DeletedData: { __msg: DELETED_DATA_MSG } as Decoded,
       },
     } as Decoded;
