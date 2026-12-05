@@ -34,7 +34,7 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | Activity | UsePromotionItem | unrated |
 | Activity | UseRefreshItem | missing |
 | Advertisement | End | missing |
-| Advertisement | Start | missing |
+| Advertisement | Start | stub |
 | Anniversary | OutputTransitionLog | stub |
 | Auth | Create | unrated |
 | Auth | Delete | missing |
@@ -332,13 +332,13 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | Quest | ListDaily | missing |
 | Quest | ListLatestClear | unrated |
 | Quest | ListMain | unrated |
-| Quest | ListTower | missing |
-| Quest | ListTowerRanking | missing |
+| Quest | ListTower | unrated |
+| Quest | ListTowerRanking | unrated |
 | Quest | OutputLiveResultDetailLog | stub |
 | Quest | Start | unrated |
 | Quest | StartBulkDaily | missing |
 | Quest | Top | unrated |
-| Quest | TowerTop | missing |
+| Quest | TowerTop | unrated |
 | Race | EnhanceLiveBonus | stub |
 | Race | ListDeck | stub |
 | Race | ListQuestAsset | stub |
@@ -438,4 +438,4 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | User | ProvideExternalReward | missing |
 | Warning | SetDisplayed | stub |
 
-**Totals:** 425 endpoints — 0 parity, 17 sandbox-ok, 44 stub, 206 unrated, 158 missing.
+**Totals:** 425 endpoints — 0 parity, 17 sandbox-ok, 45 stub, 209 unrated, 154 missing.

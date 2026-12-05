@@ -12,6 +12,7 @@
 export type EndpointLevel = 'stub' | 'sandbox-ok' | 'parity';
 
 export const ENDPOINT_LEVELS: Readonly<Record<string, EndpointLevel>> = {
+  'Advertisement:Start': 'stub',
   'Anniversary:OutputTransitionLog': 'stub',
   'Auth:Login': 'sandbox-ok',
   'Deck:BuddyList': 'stub',

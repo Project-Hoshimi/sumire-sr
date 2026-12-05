@@ -26,6 +26,18 @@ for (const stub of ACK_STUBS) {
   });
 }
 
+test('Advertisement:Start acknowledges without changing player state', async () => {
+  const name = 'Advertisement:Start';
+  assert.ok(hasHandler(name));
+
+  const ctx = { request: { WatchAdType: 1 } } as any;
+  const out = (await getHandler(name)(ctx)) as Record<string, any>;
+  assert.equal(out.__msg, 'Solis.Common.Proto.Api.AdvertisementStartResponse');
+  assert.equal(out.CommonResponse.__msg, 'Solis.Common.Proto.Api.CommonResponse');
+  assert.deepEqual(out.CommonResponse.UpdatedData, { __msg: 'Solis.Common.Proto.Api.UpdatedData' });
+  assert.deepEqual(out.CommonResponse.DeletedData, { __msg: 'Solis.Common.Proto.Api.DeletedData' });
+});
+
 // Fire-and-forget telemetry: the decoded request fields carry no state change,
 // so the stub must acknowledge with an empty CommonResponse and store nothing.
 test('Quest:OutputLiveResultDetailLog acknowledges telemetry without state', async () => {
