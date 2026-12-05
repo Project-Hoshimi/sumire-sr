@@ -1,5 +1,11 @@
 # Emulator runbook (macOS, Apple Silicon)
 
+> **Retired (2026-12-04).** The `idoly33` AVD, its snapshots (`lspatch-home`,
+> `lspatch-ready-2026-11-15`), the android-33 system image and the SDK
+> `emulator` package were deleted from the dev Mac to free disk space. Test on
+> the Pixel 6 or Moto G instead (`MAC_DEV_ENV.md`, `DEVICE_RUNBOOK.md`). This
+> page is kept only as the recipe for rebuilding the emulator from scratch.
+
 An Android emulator on the Mac stands in for the Pixel 6 and the Moto G for
 debugging and patching. There are two client paths:
 

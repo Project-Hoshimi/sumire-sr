@@ -38,6 +38,17 @@ export async function listPurchaseCounts(
   return new Map(rows.map((r) => [r.itemKey, r.count]));
 }
 
+/** Delete every purchase row for a (player, kind). */
+export async function clearPurchases(
+  playerId: string,
+  kind: string,
+  exec: Executor = db,
+): Promise<void> {
+  await exec
+    .delete(playerPurchases)
+    .where(and(eq(playerPurchases.playerId, playerId), eq(playerPurchases.kind, kind)));
+}
+
 /** Increment and return the new purchase count for one item. */
 export async function incrementPurchase(
   playerId: string,

@@ -12,10 +12,14 @@
 export type EndpointLevel = 'stub' | 'sandbox-ok' | 'parity';
 
 export const ENDPOINT_LEVELS: Readonly<Record<string, EndpointLevel>> = {
+  'Advertisement:End': 'stub',
+  'Advertisement:Start': 'stub',
   'Anniversary:OutputTransitionLog': 'stub',
   'Auth:Login': 'sandbox-ok',
   'Deck:BuddyList': 'stub',
   'Deck:Delete': 'sandbox-ok',
+  'Division:List': 'stub',
+  'Division:Move': 'stub',
   'Dokan:List': 'stub',
   'Friend:Apply': 'sandbox-ok',
   'Friend:Approve': 'sandbox-ok',
@@ -30,6 +34,7 @@ export const ENDPOINT_LEVELS: Readonly<Record<string, EndpointLevel>> = {
   'Home:Login': 'sandbox-ok',
   'Home:SetReview': 'stub',
   'Item:Sell': 'sandbox-ok',
+  'LoginBonus:List': 'stub',
   'Marathon:BuddyDeck': 'stub',
   'Marathon:CheckRaidProgress': 'stub',
   'Marathon:DrawBoxGacha': 'stub',
@@ -52,6 +57,8 @@ export const ENDPOINT_LEVELS: Readonly<Record<string, EndpointLevel>> = {
   'Marathon:UseQuestStaminaRecoveryItem': 'stub',
   'Marathon:UseRaidStaminaRecoveryItem': 'stub',
   'Master:Get': 'sandbox-ok',
+  'Master:GetVersion': 'stub',
+  'Master:Rule': 'stub',
   'Mission:Event': 'stub',
   'Mission:List': 'stub',
   'Profile:ClearTwitterMission': 'stub',
@@ -70,7 +77,9 @@ export const ENDPOINT_LEVELS: Readonly<Record<string, EndpointLevel>> = {
   'Race:StartLivePanelQuest': 'stub',
   'Race:Top': 'stub',
   'Salary:GetPayslip': 'stub',
+  'Salary:Pay': 'stub',
   'System:Check': 'sandbox-ok',
   'User:Get': 'sandbox-ok',
+  'User:ProvideExternalReward': 'stub',
   'Warning:SetDisplayed': 'stub',
 };

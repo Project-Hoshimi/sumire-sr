@@ -5,8 +5,11 @@ import { db } from '../db/client.ts';
 import { withPlayerTx, type Executor } from '../db/tx.ts';
 import { players, playerEntities } from '../db/schema.ts';
 import { alreadyClaimed, claimOnce } from '../db/claims.ts';
-import { getLoginBonus } from '../master/index.ts';
+import { getLoginBonus, listLoginBonuses, listLoginBonusTexts } from '../master/index.ts';
 import { applyRewardRefs } from '../master/reward.ts';
+import { listElements } from './playerState.ts';
+import { ConditionEvaluator } from './conditions.ts';
+import { sameJstDay } from './marathon/eventInfo.ts';
 import {
   decodeMessage,
   encodeMessage,
@@ -17,6 +20,8 @@ import {
 } from '@sumire-sr/protocol/runtime/proto.ts';
 
 const RESPONSE_MSG = 'Solis.Common.Proto.Api.LoginBonusReceiveResponse';
+const LIST_RESPONSE_MSG = 'Solis.Common.Proto.Api.LoginBonusListResponse';
+const INFO_MSG = 'Solis.Common.Proto.Api.LoginBonusInfo';
 const COMMON_RESPONSE_MSG = 'Solis.Common.Proto.Api.CommonResponse';
 const UPDATED_DATA_MSG = 'Solis.Common.Proto.Api.UpdatedData';
 const DELETED_DATA_MSG = 'Solis.Common.Proto.Api.DeletedData';
@@ -76,6 +81,138 @@ async function saveState(
     blob,
   });
 }
+
+/**
+ * Port of solis-server `LoginBonusServer.List`'s per-bonus state step
+ * (`internal/server/rpc/servers/login_bonus/list.go`). Pure: no IO, no clock.
+ *
+ * `state` is the persisted `UserLoginBonus` blob (or null for a bonus the
+ * player has never seen). The returned state is a new object when it changed;
+ * `changed` says whether it must be persisted, `visible` whether it belongs in
+ * the list (a fully received event bonus is hidden).
+ */
+export function advanceLoginBonusState(
+  master: {
+    Id: string;
+    Type?: number | bigint | null;
+    RewardIds?: unknown;
+  },
+  state: Decoded | null,
+  now: number,
+  eligibleTextIds: readonly string[],
+): { state: Decoded; changed: boolean; visible: boolean } {
+  const type = Number(master.Type ?? 0);
+  const rewardCount = Array.isArray(master.RewardIds) ? master.RewardIds.length : 0;
+  let next: Decoded;
+  let changed = false;
+
+  if (state === null) {
+    next = {
+      __msg: USER_LOGIN_BONUS_MSG,
+      LoginBonusId: master.Id,
+      LastLoginTime: now,
+      LoginCount: 1,
+      ReceiveCount: 0,
+    } as Decoded;
+    changed = true;
+  } else {
+    next = { ...state } as Decoded;
+    const last = Number(next.LastLoginTime ?? 0);
+    if (last <= 0 || !sameJstDay(last, now)) {
+      next.LastLoginTime = now;
+      const count = Number(next.LoginCount ?? 0);
+      if (type === 1 || count < rewardCount) next.LoginCount = count + 1;
+      changed = true;
+    }
+  }
+
+  if (Number(next.LoginCount ?? 0) <= 0) {
+    next.LoginCount = 1;
+    changed = true;
+  }
+
+  if (type === 1 && eligibleTextIds.length > 0) {
+    const previousTextId = String(next.LoginBonusTextId ?? '');
+    if (previousTextId === '' || changed) {
+      const assigned =
+        eligibleTextIds[(Number(next.LoginCount) - 1) % eligibleTextIds.length];
+      next.LoginBonusTextId = assigned;
+      if (String(assigned) !== previousTextId) changed = true;
+    }
+  }
+
+  const visible = !(type !== 1 && Number(next.ReceiveCount ?? 0) >= rewardCount);
+  return { state: next, changed, visible };
+}
+
+/**
+ * `LoginBonus:List` — for every enabled master bonus in priority order, advance
+ * its daily login state and return the visible ones. Shares the `LoginBonusState`
+ * player_entities blobs with `LoginBonus:Receive`.
+ */
+register(
+  'LoginBonus:List',
+  async (ctx) => {
+    const accountId = ctx.auth.ok ? ctx.auth.claims?.sub : undefined;
+    if (!accountId) throw new Error('LoginBonus:List: unauthenticated');
+    const [pl] = await db.select().from(players).where(eq(players.accountId, accountId)).limit(1);
+    if (!pl) throw new Error('LoginBonus:List: no player for account');
+
+    const now = Date.now();
+    const infos = await withPlayerTx(pl.id, async (tx) => {
+      const masters = (await listLoginBonuses()).slice().sort((a, b) => {
+        const byPriority = Number(b.Priority ?? 0) - Number(a.Priority ?? 0);
+        if (byPriority !== 0) return byPriority;
+        return String(a.Id) < String(b.Id) ? -1 : String(a.Id) > String(b.Id) ? 1 : 0;
+      });
+
+      const ownedCostumeIds = new Set(
+        (await listElements(pl.id, 'Costumes', tx))
+          .map((c) => String(c.CostumeId ?? ''))
+          .filter((id) => id !== ''),
+      );
+      const eligibleTextIds = (await listLoginBonusTexts())
+        .filter((text) => {
+          const costumeId = String(text.CostumeId ?? '');
+          return costumeId !== '' && ownedCostumeIds.has(costumeId);
+        })
+        .map((text) => String(text.Id))
+        .sort();
+
+      const evaluator = new ConditionEvaluator(pl.id, now, tx);
+      const out: Decoded[] = [];
+      for (const master of masters) {
+        const id = String(master.Id ?? '');
+        const rewardIds = Array.isArray(master.RewardIds) ? master.RewardIds : [];
+        if (!id || rewardIds.length === 0) continue;
+        if (String(master.Name ?? '').includes('スタートダッシュ')) continue;
+        const openConditionId = String(master.OpenConditionId ?? '');
+        if (openConditionId && !(await evaluator.satisfied(openConditionId))) continue;
+
+        const state = await loadState(tx, pl.id, id);
+        const advanced = advanceLoginBonusState(master, state, now, eligibleTextIds);
+        if (advanced.changed) await saveState(tx, pl.id, advanced.state);
+        if (!advanced.visible) continue;
+        out.push({
+          __msg: INFO_MSG,
+          UserLoginBonus: advanced.state,
+        } as Decoded);
+      }
+      return out;
+    });
+
+    return {
+      __msg: LIST_RESPONSE_MSG,
+      Infos: infos,
+      CommonResponse: {
+        __msg: COMMON_RESPONSE_MSG,
+        UpdatedData: { __msg: UPDATED_DATA_MSG },
+        DeletedData: { __msg: DELETED_DATA_MSG },
+      },
+    } as Decoded;
+  },
+  { ownsState: true },
+);
 
 /**
  * `LoginBonus:Receive` — server-authoritative, once per UTC day per bonus.

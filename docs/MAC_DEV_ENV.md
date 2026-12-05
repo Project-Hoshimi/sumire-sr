@@ -14,8 +14,7 @@ See [`docs/CLIENT_CONNECT.md`](CLIENT_CONNECT.md) for joining from the in-game *
 | Docker runtime | colima (`colima start`) | — | `colima status` |
 | Postgres | Docker container `sumire-postgres` (`postgres:18`, volume `sumire-pgdata`, no restart policy) | `127.0.0.1:5432` | `docker logs sumire-postgres` |
 | Game server | screen session `idoly.server`: `node src/server.ts` in `fastify-api/` | `*:8443` (TLS, HTTP/2) | `tools/emulator/idoly.server.log` |
-| Emulator | screen session `idoly.emulator`: AVD `idoly33`, serial `emulator-5580` | — | `tools/emulator/idoly.emulator.log` |
-| frida attach (RE path only) | screen session `idoly.frida`, started by `emu_up.sh private` | — | `tools/emulator/idoly.frida.log` |
+| Test device | Pixel 6 or Moto G over USB (`$ANDROID_SERIAL`), reaching the server through `adb reverse` | — | `adb -s "$ANDROID_SERIAL" logcat` |
 
 Long-lived processes go in detached `screen` sessions started from the shell.
 launchd jobs cannot read `~/Documents` because of TCC. Never leave a bare
@@ -55,31 +54,22 @@ Each step checks first, so the sequence can be rerun safely. Run from the repo r
    data. Before starting, check `lsof -nP -iTCP:8443 -sTCP:LISTEN` and `kill`
    any PID it lists.
 
-3. **Emulator.** Boot it only if `emulator-5580` is not already attached:
+3. **Test device.** Connect the Pixel 6 or Moto G over USB and pin its serial
+   (`export ANDROID_SERIAL=<serial>`; never use bare `adb` or `frida -U`, both
+   phones may be attached). Tunnel the server port:
    ```sh
-   A=$ANDROID_SDK_ROOT
-   $A/platform-tools/adb devices | grep -q '^emulator-5580\s*device' || \
-     screen -dmS idoly.emulator /bin/bash -c \
-       "exec env ANDROID_HOME=$A $A/emulator/emulator -avd idoly33 -port 5580 -no-boot-anim -writable-system >>tools/emulator/idoly.emulator.log 2>&1"
-   $A/platform-tools/adb -s emulator-5580 wait-for-device
+   adb -s "$ANDROID_SERIAL" reverse tcp:8443 tcp:8443
    ```
-   Wait until `getprop sys.boot_completed` is `1`. To return to the saved
-   post-tutorial account, run
-   `adb -s emulator-5580 emu avd snapshot load lspatch-home` with the game stopped.
+   The client is the LSPatch-patched game with the HoshimiLocalify-sr mod; setup
+   and Server URL are in [`CLIENT_SETUP.md`](CLIENT_SETUP.md). For hooks, RE and
+   captures (frida), follow `DEVICE_RUNBOOK.md` by hand (see below).
 
-4. **Client, using one of the two paths** (details in `EMULATOR_RUNBOOK.md`):
-   - Play and accounts (LSPatch, default): `bash tools/emu_client.sh start`.
-     It sets `adb reverse` and launches through the mod app. Use
-     `emu_client.sh fresh` first for a new account.
-   - Hooks and RE (frida): `bash frida/emu_up.sh private`. It also boots
-     the emulator if step 3 was skipped.
-
-5. **Check:** `bash frida/emu_up.sh status` lists the emulator, reverse and
-   `:8443` listener without changing anything.
+4. **Check:** `adb -s "$ANDROID_SERIAL" reverse --list` shows `tcp:8443`, and
+   `lsof -nP -iTCP:8443 -sTCP:LISTEN` shows the server.
 
 ## Physical devices
 
-The Pixel 6 (`$ANDROID_SERIAL`) and the Moto G are attached too. Always pin
+The Pixel 6 (`$ANDROID_SERIAL`) and the Moto G are the only test clients; there is no emulator any more (it was removed on 2026-12-04, see `EMULATOR_RUNBOOK.md`). Always pin
 the serial. `frida/device_up.sh` runs its server and frida jobs as systemd
 units, so it does not work on this Mac. Start the server with step 2 above and
 run the device steps from `DEVICE_RUNBOOK.md` by hand.
