@@ -35,6 +35,7 @@ import { sandboxEventStoryInfos } from '../profiles/sandbox/story.ts';
 import { sandboxHomeShelfInfo, sandboxShelfButton } from '../profiles/sandbox/shelf.ts';
 import { reconcileNarrative } from './narrative.ts';
 import { countIncoming } from './friendLinks.ts';
+import { pendingPayslip, recordAttendance } from './salary.ts';
 
 const LOVE_INFO_MSG = 'Solis.Common.Proto.Api.HomeLoveInfo';
 const EVENT_INFO_MSG = 'Solis.Common.Proto.Api.HomeEventInfo';
@@ -231,6 +232,15 @@ async function applyRaceHomeEnter(
 
 register('Home:Enter', async (ctx) => {
   const pl = await findPlayerByAccountId(ctx.auth.ok ? ctx.auth.claims?.sub : undefined);
+  const now = Date.now();
+  const payslip = pl
+    ? await withPlayerTx(pl.id, async (tx) => {
+        const user = await getSingleton(pl.id, 'User', tx);
+        if (!user) return null;
+        await recordAttendance(pl.id, now, tx);
+        return pendingPayslip(pl.id, now, tx);
+      })
+    : null;
   // The official server posts the new-account gift set on the first login.
   // Starter gifts are official-game behaviour; the sandbox has its own profile.
   if (pl && !isSandbox()) await withPlayerTx(pl.id, (tx) => postStarterGifts(tx, pl.id));
@@ -238,12 +248,12 @@ register('Home:Enter', async (ctx) => {
   // calls before the home screen is served. Sandbox keeps its pre-seeded state.
   const narrative = pl && !isSandbox() ? ({ __msg: UPDATED_DATA_MSG } as Decoded) : null;
   if (pl && narrative) {
-    await withPlayerTx(pl.id, (tx) => reconcileNarrative(pl.id, Date.now(), narrative, 'all', '', tx));
+    await withPlayerTx(pl.id, (tx) => reconcileNarrative(pl.id, now, narrative, 'all', '', tx));
   }
 
   const activity = pl
     ? await withPlayerTx(pl.id, async (tx) =>
-        lessonHomeFields(await reconcileLessonState(pl.id, Date.now(), tx)),
+        lessonHomeFields(await reconcileLessonState(pl.id, now, tx)),
       )
     : null;
   const activePromotion = pl ? await withPlayerTx(pl.id, (tx) => activePromotionForHome(pl.id, tx)) : null;
@@ -285,6 +295,8 @@ register('Home:Enter', async (ctx) => {
       applyActiveMarathonToHomeEnter(body);
       await applyRaceHomeEnter(body, pl);
       applyNarrative(body, narrative, true);
+      if (payslip) body.Payslip = payslip;
+      else delete body.Payslip;
       const w = new Writer();
       encodeMessage(HomeEnterResponse, body, w);
       return Buffer.from(w.toBytes());
@@ -307,6 +319,8 @@ register('Home:Enter', async (ctx) => {
     applyActiveMarathonToHomeEnter(body);
     await applyRaceHomeEnter(body, pl);
     applyNarrative(body, narrative, true);
+    if (payslip) body.Payslip = payslip;
+    else delete body.Payslip;
     const w = new Writer();
     encodeMessage(HomeEnterResponse, body, w);
     return Buffer.from(w.toBytes());
@@ -329,6 +343,8 @@ register('Home:Enter', async (ctx) => {
   applyActiveMarathonToHomeEnter(decoded);
   await applyRaceHomeEnter(decoded, pl);
   applyNarrative(decoded, narrative, false);
+  if (payslip) decoded.Payslip = payslip;
+  else delete decoded.Payslip;
   const w = new Writer();
   encodeMessage(HomeEnterResponse, decoded, w);
   return Buffer.from(w.toBytes());
@@ -352,6 +368,13 @@ function dropSandboxLoginMissions(decoded: any): void {
 
 register('Home:Login', async (ctx) => {
   const pl = await findPlayerByAccountId(ctx.auth.ok ? ctx.auth.claims?.sub : undefined);
+  const now = Date.now();
+  if (pl) {
+    await withPlayerTx(pl.id, async (tx) => {
+      const user = await getSingleton(pl.id, 'User', tx);
+      if (user) await recordAttendance(pl.id, now, tx);
+    });
+  }
   const captured = pl && isFreshPlayer(pl) ? getFreshCapture(FRESH_HOME_LOGIN) : null;
   if (!captured) {
     const corpus = getCorpusResponse('Home:Login');

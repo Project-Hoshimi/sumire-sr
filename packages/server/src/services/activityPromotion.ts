@@ -29,6 +29,7 @@ import { getItemAmount, spendItem } from './inventory.ts';
 import { getSingleton, listElements, putElements, putSingleton } from './playerState.ts';
 import { ConditionEvaluator } from './conditions.ts';
 import { reconcileLevelledCatalog } from './activityCatalog.ts';
+import { recordActivity } from './salary.ts';
 
 /**
  * Activity (timed idol activity) — promotion port.
@@ -826,6 +827,7 @@ register(
       const now = Date.now();
       const characters = await advancePromotion(player.id, run, now, tx);
       const settled = await settlePromotionRewards(player.id, run, state, characters, true, tx);
+      await recordActivity(player.id, run.StartTime, Math.min(now, run.FinishTime), run.Characters.length, now, tx);
       state.Run = null;
       await saveState(player.id, state, tx);
       return {

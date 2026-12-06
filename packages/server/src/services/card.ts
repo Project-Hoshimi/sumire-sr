@@ -20,6 +20,7 @@ import { getCard as getUserCard, getItemAmount, grantItem, spendItem } from './i
 import { unlockCardStories } from './cardStories.ts';
 import { applyCardRelease, cardReleaseForCard } from './cardRelease.ts';
 import { spendStone } from './currency.ts';
+import { refreshSnapshot } from './salary.ts';
 import { getSingleton, listElements, putElements, putSingleton, removeElements } from './playerState.ts';
 import type { Decoded } from '@sumire-sr/protocol/runtime/proto.ts';
 
@@ -236,6 +237,7 @@ register(
 
       // Unlock any card stories gated behind the new level (PLANS §1.7).
       const unlockedStories = await unlockCardStories(pl.id, cardId, finalLevel, tx);
+      await refreshSnapshot(pl.id, now, tx);
 
       const remaining = await getItemAmount(pl.id, CARD_ENHANCE_ITEM, tx);
       const updatedItem: Decoded = {
@@ -651,6 +653,7 @@ register(
       }
       applyCardRelease(userCard, mc, await cardReleaseForCard(mc, 1, Number(userCard.EvolutionLevel ?? 0)));
       await putElements(playerId, 'Cards', [userCard], tx);
+      await refreshSnapshot(playerId, Date.now(), tx);
 
       const remaining = await getItemAmount(playerId, CARD_ENHANCE_ITEM, tx);
       ctx.fastifyReq.log.info({ accountId, playerId, cardId, refund }, 'card reset');

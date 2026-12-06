@@ -10,6 +10,7 @@ import { listElements, putElements } from './playerState.ts';
 import type { Decoded } from '@sumire-sr/protocol/runtime/proto.ts';
 import { isSandbox } from '../profile.ts';
 import { sandboxCompanyGradeInfos, sandboxCompanyTrustLevelInfos, sandboxUserCompany } from '../profiles/sandbox/company.ts';
+import { refreshSnapshot, thisMonthCompanyPoint } from './salary.ts';
 
 const COMMON_RESPONSE_MSG = 'Solis.Common.Proto.Api.CommonResponse';
 const UPDATED_DATA_MSG = 'Solis.Common.Proto.Api.UpdatedData';
@@ -150,6 +151,17 @@ register(
   async (ctx) => {
     ctx.fastifyReq.log.info('company top');
     const masters = await listMissions();
+    const now = Date.now();
+    const accountId = ctx.auth.ok ? ctx.auth.claims?.sub : undefined;
+    const [player] = accountId
+      ? await db.select({ id: players.id }).from(players).where(eq(players.accountId, accountId)).limit(1)
+      : [];
+    const thisMonthSalaryPoint = player
+      ? await withPlayerTx(player.id, async (tx) => {
+          await refreshSnapshot(player.id, now, tx);
+          return thisMonthCompanyPoint(player.id, now, tx);
+        })
+      : 0;
     return {
       __msg: '',
       // Sandbox shows the maxed office rank, so every grade and trust level is done.
@@ -158,7 +170,7 @@ register(
       TrustLevelInfos: isSandbox() ? sandboxCompanyTrustLevelInfos() : [],
       CurrentRank: 1,
       ReceivableLevelRewardEnjoyCharacterIds: [],
-      ThisMonthSalaryPoint: 0,
+      ThisMonthSalaryPoint: thisMonthSalaryPoint,
       DokanInfos: [],
       // Also push the maxed UserCompany so the Office screen's grade is current.
       CommonResponse: commonResponse(

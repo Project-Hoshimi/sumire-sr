@@ -31,6 +31,7 @@ import { unlockCardStories } from './cardStories.ts';
 import { ConditionEvaluator } from './conditions.ts';
 import { reconcileHierarchyNotification } from './hierarchy.ts';
 import { towerRanking } from './questTowerRanking.ts';
+import { refreshSnapshot } from './salary.ts';
 import { opponentInfoForRoster } from './opponent.ts';
 import { advanceUserMissions, MissionType, reachUserMissions } from './missionProgress.ts';
 import { getItemAmount, spendItem } from './inventory.ts';
@@ -945,7 +946,8 @@ register(
             await reconcileLessonState(playerId, now, tx);
           }
           await unlockLiveMusic(playerId, s(quest.MusicId), updated, tx);
-          // not ported: viber.ReconcileUserMissions (condition missions) and salary.RefreshSnapshot.
+          await refreshSnapshot(playerId, now, tx);
+          // not ported: viber.ReconcileUserMissions (condition missions).
         } else {
           // Failure is a replayable attempt; the official protocol still re-emits the UserQuest row.
           await putElements(playerId, 'Quests', [old], tx);

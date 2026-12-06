@@ -7,6 +7,7 @@ import { applyCardBloomPt, RESOURCE_BLOOM_PT, RESOURCE_RARITY_EXP } from '../ser
 import { getCurrency, grantCurrency, type Currency } from '../services/currency.ts';
 import { getSingleton, listElements, putElements, putSingleton } from '../services/playerState.ts';
 import { grantHierarchyPoint } from '../services/hierarchy.ts';
+import { refreshSnapshot } from '../services/salary.ts';
 import { players } from '../db/schema.ts';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -135,8 +136,7 @@ export interface ManagerExpResult {
  *
  * Crossing manager level 80 unlocks dedicated photo abilities
  * (`UnlockManagerLevelPhotoAbilities`); User:Get catches up anything missed.
- * Side effect skipped relative to Solis: `salary.RefreshSnapshot` (sumire has
- * no salary snapshot state).
+ * Manager exp also refreshes the salary snapshot, as in Solis.
  */
 export async function addManagerExp(
   playerId: string,
@@ -183,6 +183,7 @@ export async function addManagerExp(
   }
   const photos =
     level > levelBefore ? await unlockManagerLevelPhotoAbilities(playerId, level, exec) : [];
+  await refreshSnapshot(playerId, Date.now(), exec);
   return { before, after, level, user, photos };
 }
 
