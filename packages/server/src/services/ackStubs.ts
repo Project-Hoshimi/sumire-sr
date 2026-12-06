@@ -68,12 +68,6 @@ export const ACK_STUBS: ReadonlyArray<{ name: string; responseMsg: string; hasCo
     todo: 'Fire-and-forget telemetry log (liveResultDetailLogId, cleared, score); nothing to store.',
   },
   {
-    name: 'Salary:GetPayslip',
-    responseMsg: 'Solis.Common.Proto.Api.SalaryGetPayslipResponse',
-    hasCommon: true,
-    todo: 'Returns no payslips. Needs the payroll port (solis-server makino/salary): attendance, monthly payslip, Salary:Pay.',
-  },
-  {
     name: 'User:ProvideExternalReward',
     responseMsg: 'Solis.Common.Proto.Api.UserProvideExternalRewardResponse',
     hasCommon: true,

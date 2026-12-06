@@ -354,8 +354,8 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | Roulette | Check | missing |
 | Roulette | Draw | missing |
 | Roulette | Top | missing |
-| Salary | GetPayslip | stub |
-| Salary | Pay | stub |
+| Salary | GetPayslip | sandbox-ok |
+| Salary | Pay | sandbox-ok |
 | Satellite | InitCode | missing |
 | Shelf | AlbumTop | unrated |
 | Shelf | CheckShooting | unrated |
@@ -438,4 +438,4 @@ Levels are defined in [ROADMAP.md](../ROADMAP.md). `unrated` means a handler exi
 | User | ProvideExternalReward | stub |
 | Warning | SetDisplayed | stub |
 
-**Totals:** 425 endpoints — 0 parity, 17 sandbox-ok, 53 stub, 210 unrated, 145 missing.
+**Totals:** 425 endpoints — 0 parity, 19 sandbox-ok, 51 stub, 210 unrated, 145 missing.

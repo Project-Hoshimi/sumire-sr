@@ -44,6 +44,7 @@ import './marathon/raid.ts';
 import './marathon/missionEvent.ts';
 import './race/index.ts';
 import './replay/index.ts';
+import './salaryRpc.ts';
 import './ackStubs.ts';
 import { registerReplayHandlers } from './replay/index.ts';
 

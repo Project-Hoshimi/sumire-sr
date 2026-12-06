@@ -2,7 +2,7 @@
 // style as phaseA2/out/master_schema.ts but without primary-key constraints
 // (master data is read-only and seeded wholesale from phaseA2/out/structured).
 // Expand MASTER_TABLES in seedMaster.ts + add tables here as feature slices land.
-import { pgTable, text, bigint, jsonb, boolean, uniqueIndex, doublePrecision } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, bigint, jsonb, boolean, uniqueIndex, doublePrecision } from 'drizzle-orm/pg-core';
 
 export const masterItem = pgTable(
   'master_Item',
@@ -1335,6 +1335,30 @@ export const masterHierarchyDetailGrade = pgTable(
     RequiredHierarchyRank: bigint('RequiredHierarchyRank', { mode: 'number' }),
   },
   (t) => [uniqueIndex('master_hierarchy_detail_grade_id_idx').on(t.Id)],
+);
+
+/** Monthly salary thresholds and amounts, keyed by detail type and threshold. */
+export const masterSalary = pgTable(
+  'master_Salary',
+  {
+    Type: integer('Type').notNull(),
+    Threshold: bigint('Threshold', { mode: 'number' }).notNull(),
+    Amount: integer('Amount'),
+  },
+  (t) => [uniqueIndex('master_salary_type_threshold_idx').on(t.Type, t.Threshold)],
+);
+
+/** Singleton company-point settings for monthly salary. */
+export const masterCompanySalarySetting = pgTable(
+  'master_CompanySalarySetting',
+  {
+    Id: text('Id').notNull(),
+    CalcActivateYear: integer('CalcActivateYear').notNull(),
+    CalcActivateMonth: integer('CalcActivateMonth').notNull(),
+    FunctionUnlockConditionId: text('FunctionUnlockConditionId').notNull(),
+    PointCoefficientPermil: integer('PointCoefficientPermil').notNull(),
+  },
+  (t) => [uniqueIndex('master_company_salary_setting_id_idx').on(t.Id)],
 );
 
 export const masterMarathonBoxGachaSetting = pgTable(

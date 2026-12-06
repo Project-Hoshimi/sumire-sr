@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import { db } from '../db/client.ts';
+import type { Executor } from '../db/tx.ts';
 import { serverMeta } from '../db/schema.ts';
 import * as master from '../db/masterSchema.ts';
 
@@ -1777,6 +1778,19 @@ export async function getFunctionLock(type: number) {
 
 export function listHierarchyDetailGrades() {
   return db.select().from(master.masterHierarchyDetailGrade);
+}
+
+export function listSalaries(exec: Executor = db) {
+  return exec.select().from(master.masterSalary);
+}
+
+export async function getCompanySalarySetting(exec: Executor = db) {
+  const [row] = await exec
+    .select()
+    .from(master.masterCompanySalarySetting)
+    .where(eq(master.masterCompanySalarySetting.Id, 'company_salary_setting'))
+    .limit(1);
+  return row ?? null;
 }
 
 /** Every main-story quest id, for callers that only need membership. */

@@ -10,10 +10,18 @@ import {
   uniqueIndex,
   index,
   primaryKey,
+  customType,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import type { NpcRosterCard } from '../live/data/npcRosters.ts';
 import type { LiveResult } from '../live/types.ts';
 import type { LiveInteger } from '../live/score64.ts';
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType() {
+    return 'bytea';
+  },
+});
 
 export type RaidLiveCardInfo = {
   Position: number;
@@ -237,6 +245,27 @@ export const failedLiveReports = pgTable(
     primaryKey({ columns: [t.playerId, t.challenge, t.formation] }),
     index('failed_live_reports_player_expiry_idx').on(t.playerId, t.expiresAt),
   ],
+);
+
+/** One monthly salary measurement per player; the payslip itself is protobuf. */
+export const playerSalary = pgTable(
+  'player_salary',
+  {
+    id: serial('id').primaryKey(),
+    playerId: text('player_id')
+      .notNull()
+      .references(() => players.id),
+    yearMonth: integer('year_month').notNull(),
+    payslip: bytea('payslip').notNull(),
+    paidAt: bigint('paid_at', { mode: 'bigint' }).default(sql`0`).notNull(),
+    closedAt: bigint('closed_at', { mode: 'bigint' }).default(sql`0`).notNull(),
+    activityMillis: bigint('activity_millis', { mode: 'bigint' }).default(sql`0`).notNull(),
+    initialCharacterFans: jsonb('initial_character_fans')
+      .$type<Record<string, number>>()
+      .default({})
+      .notNull(),
+  },
+  (t) => [uniqueIndex('player_salary_player_year_month_idx').on(t.playerId, t.yearMonth)],
 );
 
 /**
