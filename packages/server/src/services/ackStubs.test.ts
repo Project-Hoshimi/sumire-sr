@@ -40,3 +40,18 @@ test('Quest:OutputLiveResultDetailLog acknowledges telemetry without state', asy
   assert.deepEqual(out.CommonResponse.UpdatedData, { __msg: 'Solis.Common.Proto.Api.UpdatedData' });
   assert.deepEqual(out.CommonResponse.DeletedData, { __msg: 'Solis.Common.Proto.Api.DeletedData' });
 });
+
+// Ad playback is client-side only: the stub acknowledges with an empty
+// CommonResponse and grants nothing.
+test('Advertisement:Start acknowledges without changing player state', async () => {
+  const name = 'Advertisement:Start';
+  assert.ok(ACK_STUBS.some((stub) => stub.name === name));
+  assert.ok(hasHandler(name));
+
+  const ctx = { request: { WatchAdType: 1 } } as any;
+  const out = (await getHandler(name)(ctx)) as Record<string, any>;
+  assert.equal(out.__msg, 'Solis.Common.Proto.Api.AdvertisementStartResponse');
+  assert.equal(out.CommonResponse.__msg, 'Solis.Common.Proto.Api.CommonResponse');
+  assert.deepEqual(out.CommonResponse.UpdatedData, { __msg: 'Solis.Common.Proto.Api.UpdatedData' });
+  assert.deepEqual(out.CommonResponse.DeletedData, { __msg: 'Solis.Common.Proto.Api.DeletedData' });
+});
