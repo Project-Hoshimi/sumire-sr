@@ -20,10 +20,28 @@ function emptyCommon(): Decoded {
 
 export const ACK_STUBS: ReadonlyArray<{ name: string; responseMsg: string; hasCommon: boolean; todo: string }> = [
   {
+    name: 'Advertisement:End',
+    responseMsg: 'Solis.Common.Proto.Api.AdvertisementEndResponse',
+    hasCommon: true,
+    todo: 'Ads are not served; should grant the ad reward (WatchAdvertisementType Roulette) once an ad flow exists.',
+  },
+  {
+    name: 'Advertisement:Start',
+    responseMsg: 'Solis.Common.Proto.Api.AdvertisementStartResponse',
+    hasCommon: true,
+    todo: 'Ads are not served; acknowledged so the roulette ad flow does not error.',
+  },
+  {
     name: 'Anniversary:OutputTransitionLog',
     responseMsg: 'Solis.Common.Proto.Api.AnniversaryOutputTransitionLogResponse',
     hasCommon: true,
     todo: 'Client transition log; nothing to store.',
+  },
+  {
+    name: 'Division:Move',
+    responseMsg: 'Solis.Common.Proto.Api.DivisionMoveResponse',
+    hasCommon: true,
+    todo: 'No division system (Division:List returns none); nothing to move.',
   },
   {
     name: 'Health:Check',
@@ -54,6 +72,12 @@ export const ACK_STUBS: ReadonlyArray<{ name: string; responseMsg: string; hasCo
     responseMsg: 'Solis.Common.Proto.Api.SalaryGetPayslipResponse',
     hasCommon: true,
     todo: 'Returns no payslips. Needs the payroll port (solis-server makino/salary): attendance, monthly payslip, Salary:Pay.',
+  },
+  {
+    name: 'User:ProvideExternalReward',
+    responseMsg: 'Solis.Common.Proto.Api.UserProvideExternalRewardResponse',
+    hasCommon: true,
+    todo: 'No external reward campaigns; should grant the reward for ExternalRewardId.',
   },
   {
     name: 'Warning:SetDisplayed',

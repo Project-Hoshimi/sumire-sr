@@ -69,6 +69,40 @@ export function loadManifest(): Manifest {
 }
 
 /**
+ * Everything `Master:Get` needs for one response, computed once: the manifest,
+ * the sandbox title variant, the published overlay and the opt-in probe, plus
+ * the version those combine into. `Master:GetVersion` returns the same version.
+ */
+export function currentMasterState() {
+  const manifest = loadManifest();
+  // In sandbox, advertise the current title-screen variant as the master
+  // version and as the TitleBackground partition. "FAQ" steps it.
+  const variant = isSandbox() ? titleRotation.current(loadTitleVariants()) : null;
+  const baseVersion = variant ? titleMasterVersion(manifest.version, variant) : manifest.version;
+  // Published master overrides (the race boards today) are served as patched
+  // copies of the master partitions. Applies in every profile; with no built
+  // overlay the version stays as above.
+  const overlay = loadMasterOverlay();
+  const overlayVersion = overlay ? masterOverlayVersion(baseVersion, overlay) : baseVersion;
+  // Opt-in probe: one partition the client has no protobuf type for.
+  const probe = loadRaidQuestProbe();
+  return {
+    manifest,
+    variant,
+    overlay,
+    probe,
+    // The probe and the master overlay change the version so the client cannot
+    // keep a cached master that lacks the extra/patched packs.
+    version: probe ? raidQuestProbeVersion(overlayVersion) : overlayVersion,
+  };
+}
+
+/** The `MasterTag.Version` `Master:Get` would advertise right now. */
+export function currentMasterVersion(): string {
+  return currentMasterState().version;
+}
+
+/**
  * Serve the harvested master manifest, rewriting each partition's DownloadUrl to
  * point at this server so the client syncs its cached master to ours. Without
  * this the client falls back to a bundled/stale master and later looks up card
@@ -77,11 +111,7 @@ export function loadManifest(): Manifest {
 register(
   'Master:Get',
   async (ctx) => {
-    const m = loadManifest();
-    // In sandbox, advertise the current title-screen variant as the master
-    // version and as the TitleBackground partition. "FAQ" steps it.
-    const variant = isSandbox() ? titleRotation.current(loadTitleVariants()) : null;
-    const baseVersion = variant ? titleMasterVersion(m.version, variant) : m.version;
+    const { manifest: m, variant, overlay, probe, version } = currentMasterState();
     const packs = m.partitions.map((p) => {
       const title = p.type === 'TitleBackground' ? variant : null;
       const fileName = title ? title.fileName : p.fileName;
@@ -97,7 +127,6 @@ register(
     // Published master overrides (the race boards today) are served as patched
     // copies of the master partitions. Applies in every profile; with no built
     // overlay the packs and version above stay untouched.
-    const overlay = loadMasterOverlay();
     const advertised: string[] = [];
     if (overlay) {
       const byType = new Map(overlay.packs.map((pack) => [pack.type, pack]));
@@ -113,10 +142,8 @@ register(
     if (advertised.length > 0) {
       ctx.fastifyReq.log.info({ partitions: advertised }, 'master overlay: advertising');
     }
-    const overlayVersion = overlay ? masterOverlayVersion(baseVersion, overlay) : baseVersion;
     // Opt-in probe: one partition the client has no protobuf type for. Flag off
     // means the response above is untouched, byte for byte.
-    const probe = loadRaidQuestProbe();
     if (probe) {
       ctx.fastifyReq.log.info(
         { type: probe.type, fileName: probe.fileName, fileSize: probe.fileSize },
@@ -137,13 +164,32 @@ register(
         __msg: 'Solis.Common.Proto.Transaction.MasterTag',
         // The probe and the master overlay change the version so the client
         // cannot keep a cached master that lacks the extra/patched packs.
-        Version: probe ? raidQuestProbeVersion(overlayVersion) : overlayVersion,
+        Version: version,
         MasterTagPacks: packs,
       },
     } as Decoded;
   },
   { ownsState: true },
 );
+
+/**
+ * The client checks the master version before syncing the master. Returns the
+ * exact `MasterTag.Version` that `Master:Get` advertises in the same moment, so
+ * a version check never disagrees with the master that follows.
+ */
+register('Master:GetVersion', async () => ({
+  __msg: 'Solis.Common.Proto.Api.MasterGetVersionResponse',
+  Version: currentMasterVersion(),
+} as Decoded));
+
+/**
+ * Terms-of-service texts (usage, privacy policy, licence, ...). The client only
+ * displays them; a private server has no official terms to serve.
+ */
+register('Master:Rule', async () => ({
+  __msg: 'Solis.Common.Proto.Api.MasterRuleResponse',
+  Text: 'This is a private server. No official terms apply.',
+} as Decoded));
 
 /**
  * Title menu "Account Recovery" fetches its form template here ("Contact Us"
