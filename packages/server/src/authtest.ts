@@ -25,6 +25,15 @@ import {
   isUnauthenticatedError,
 } from './services/errors.ts';
 
+// Change one signature character well before the end. The final base64url
+// character carries padding bits, so editing it does not always change the
+// decoded signature.
+function tamper(token: string): string {
+  const i = token.lastIndexOf('.') + 5;
+  const c = token[i] === 'A' ? 'B' : 'A';
+  return token.slice(0, i) + c + token.slice(i + 1);
+}
+
 let failures = 0;
 function check(name: string, fn: () => void): void {
   try {
@@ -55,7 +64,7 @@ check('claims round-trip', () => {
   assert.equal((v as any).claims?.seedId, 'dev-seed');
 });
 check('exp is in the future', () => assert.ok((v as any).claims?.exp > Date.now() / 1000));
-check('tampered token rejected', () => assert.equal(verifyToken(t.slice(0, -2) + 'aa').ok, false));
+check('tampered token rejected', () => assert.equal(verifyToken(tamper(t)).ok, false));
 
 // --- restart persistence -----------------------------------------------------
 // The production bug: the signing key was per checkout/process, so a restart
@@ -105,7 +114,7 @@ check('missing token reports a reason', () => {
   assert.equal(res.reason, 'missing token');
 });
 check('invalid token is unauthenticated', () => {
-  const res = authenticate('Bearer ' + t.slice(0, -2) + 'aa');
+  const res = authenticate('Bearer ' + tamper(t));
   assert.equal(res.ok, false);
   assert.ok(res.reason);
 });
