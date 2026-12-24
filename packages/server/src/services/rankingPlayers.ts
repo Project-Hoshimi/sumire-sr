@@ -62,7 +62,9 @@ export async function rankingPosition(playerId: string, source: SQL, tx: Executo
   const [self] = await tx.execute<{ rank: number }>(sql`
     with scores as not materialized (${source})
     select 1 + (select count(*)::int from scores s
-      where s.score > me.score or (s.score = me.score and s.id collate "C" < me.id)) as rank
+      where s.score > me.score
+         or (s.score = me.score and s.achieved < me.achieved)
+         or (s.score = me.score and s.achieved = me.achieved and s.id collate "C" < me.id)) as rank
     from scores me where me.id = ${playerId}
   `);
   return self?.rank ?? 0;

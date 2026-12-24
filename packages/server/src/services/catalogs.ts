@@ -11,6 +11,7 @@ import { accountOf, commonResponse, playerForAccount } from './activity.ts';
 import { ConditionEvaluator } from './conditions.ts';
 import { AppRpcError, ERROR_ACTION, ERROR_CODE, NotImplementedError } from './errors.ts';
 import { register } from './handlers.ts';
+import { itemKey } from './dailyTickets.ts';
 import { getItemAmount, spendItem } from './inventory.ts';
 import { incrementPurchase, listPurchaseCounts } from './purchases.ts';
 import { getSingleton, listElements } from './playerState.ts';
@@ -168,16 +169,22 @@ register('Exchange:Execute', async ctx => {
     if (!Number.isSafeInteger(balance) || balance < cost) {
       throw new AppRpcError(ERROR_CODE.RESOURCE_NOT_ENOUGH, ERROR_ACTION.CONTINUE_DIALOG, 'Exchange:Execute: insufficient balance');
     }
-    await spendItem(player.id, currency, cost, tx);
+    const spent = await spendItem(player.id, currency, cost, tx);
     const { updated, results } = await applyGrants(player.id, [grant], tx);
     if (!updated || !results.length) {
       throw new AppRpcError(ERROR_CODE.CONDITION_INVALID, ERROR_ACTION.CONTINUE_DIALOG, 'Exchange:Execute: reward not granted');
     }
     const common = commonResponse(updated);
-    if (!(updated.Items ?? []).some((i: Decoded) => i.ItemId === currency)) {
-      if (balance === cost) common.DeletedData.Items = [{ ItemId: currency }];
-      else (updated.Items ??= []).push({ ItemId: currency, Amount: balance - cost });
-    }
+    // Emit the batch rows spendItem changed (they carry ExpiredTime for dated
+    // batches) instead of synthesising an undated summary row. Compare by batch
+    // key so spending one dated batch while granting another batch of the same
+    // ItemId still emits the spent row without overwriting a granted row of the
+    // same batch.
+    const grantedKeys = new Set((updated.Items ?? []).map((row: Decoded) => itemKey(row)));
+    const remaining = spent.filter((row) => Number(row.Amount) > 0 && !grantedKeys.has(itemKey(row)));
+    const emptied = spent.filter((row) => Number(row.Amount) === 0 && !grantedKeys.has(itemKey(row)));
+    if (remaining.length) (updated.Items ??= []).push(...remaining);
+    if (emptied.length) (common.DeletedData.Items ??= []).push(...emptied);
     const key = exchangeKey(id, item.NextResetTime);
     await incrementPurchase(player.id, 'exchange', key, tx, count);
     const after = (await exchangeCatalog(player.id, now, tx)).find(b => b.Id === booth.Id);

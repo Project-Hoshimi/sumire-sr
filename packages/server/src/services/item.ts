@@ -49,19 +49,19 @@ register(
         throw new Error(`Item:Sell: have ${owned}, cannot sell ${amount} of ${itemId}`);
       }
 
-      await spendItem(pl.id, itemId, amount, tx);
+      const spent = await spendItem(pl.id, itemId, amount, tx);
       const gold = salePrice * amount;
       await grantCurrency(pl.id, 'gold', gold, tx);
 
-      const remaining = owned - amount;
+      // Emit the exact batch rows spendItem changed so dated batches keep
+      // their ExpiredTime: nonzero remainders update, emptied stacks delete.
       const updated: Decoded = { __msg: UPDATED_DATA_MSG };
       const deleted: Decoded = { __msg: DELETED_DATA_MSG };
-      const item = { __msg: USER_ITEM_MSG, ItemId: itemId } as Decoded;
-      if (remaining > 0) {
-        updated.Items = [{ ...item, Amount: remaining } as Decoded];
-      } else {
-        deleted.Items = [item];
-      }
+      const changed = spent.map((row) => ({ ...row, __msg: USER_ITEM_MSG }) as Decoded);
+      const remainingRows = changed.filter((row) => Number(row.Amount) > 0);
+      const emptiedRows = changed.filter((row) => Number(row.Amount) === 0);
+      if (remainingRows.length) updated.Items = remainingRows;
+      if (emptiedRows.length) deleted.Items = emptiedRows;
 
       updated.Points = [{ PointType: 1, Amount: await getCurrency(pl.id, 'gold', tx) } as Decoded];
 
