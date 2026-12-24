@@ -208,6 +208,72 @@ test('1202 reach respects TargetIds and keeps the maximum progress', () => {
   assert.equal(rowAny.Progress, 10);
 });
 
+test('beyond-master threshold: NOT_RECEIVED row with Progress === CurrentThreshold is left untouched', () => {
+  const master = {
+    MissionType: MissionType.MarathonQuestClearCount,
+    TargetIds: [],
+    Progresses: [{ Threshold: 5 }, { Threshold: 10 }],
+  };
+  const row = {
+    __msg: USER_MISSION_MSG,
+    MissionId: 'ms-test-beyond',
+    CurrentThreshold: 999,
+    Progress: 999,
+    StatusType: 3,
+    LastUpdateTime: NOW - 1000,
+  };
+  const step = applyMissionProgress(row as never, master, MissionType.MarathonQuestClearCount, 1, false, [], NOW);
+  assert.deepEqual(step, { newlyCompleted: false, changed: false });
+  assert.equal(row.CurrentThreshold, 999);
+  assert.equal(row.Progress, 999);
+  assert.equal(row.StatusType, 3);
+  assert.equal(row.LastUpdateTime, NOW - 1000);
+});
+
+test('beyond-master threshold: PROGRESS row with Progress < CurrentThreshold is left untouched', () => {
+  const master = {
+    MissionType: MissionType.MarathonQuestClearCount,
+    TargetIds: [],
+    Progresses: [{ Threshold: 5 }, { Threshold: 10 }],
+  };
+  const row = {
+    __msg: USER_MISSION_MSG,
+    MissionId: 'ms-test-beyond',
+    CurrentThreshold: 999,
+    Progress: 3,
+    StatusType: 1,
+    LastUpdateTime: NOW - 1000,
+  };
+  const step = applyMissionProgress(row as never, master, MissionType.MarathonQuestClearCount, 5, false, [], NOW);
+  assert.deepEqual(step, { newlyCompleted: false, changed: false });
+  assert.equal(row.CurrentThreshold, 999);
+  assert.equal(row.Progress, 3);
+  assert.equal(row.StatusType, 1);
+  assert.equal(row.LastUpdateTime, NOW - 1000);
+});
+
+test('zero threshold: CurrentThreshold === 0 leaves the row untouched and does not throw', () => {
+  const master = {
+    MissionType: MissionType.MarathonQuestClearCount,
+    TargetIds: [],
+    Progresses: [{ Threshold: 5 }, { Threshold: 10 }],
+  };
+  const row = {
+    __msg: USER_MISSION_MSG,
+    MissionId: 'ms-test-zero',
+    CurrentThreshold: 0,
+    Progress: 0,
+    StatusType: 1,
+    LastUpdateTime: NOW - 1000,
+  };
+  const step = applyMissionProgress(row as never, master, MissionType.MarathonQuestClearCount, 5, false, [], NOW);
+  assert.deepEqual(step, { newlyCompleted: false, changed: false });
+  assert.equal(row.CurrentThreshold, 0);
+  assert.equal(row.Progress, 0);
+  assert.equal(row.StatusType, 1);
+  assert.equal(row.LastUpdateTime, NOW - 1000);
+});
+
 function eventMissionMaster(id: string, overrides: Record<string, unknown> = {}): never {
   return {
     __msg: 'Solis.Common.Proto.MasterData.Mission',
