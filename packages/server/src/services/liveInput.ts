@@ -11,7 +11,6 @@
 // simulator `Input` consumed by `src/live`.
 //
 // Deviations from Solis are documented at the call sites: sumire-sr has no
-// staff / company-enjoy master or player collections, and no
 // `UserPublic` collection (the public id lives on the player row's captured
 // auth data).
 
@@ -52,6 +51,11 @@ import {
   listSkillTriggers,
   listSkills,
 } from '../master/index.ts';
+import {
+  getCompanyEnjoyCharacterLevels,
+  getStaffLevelMap,
+  type CompanyEnjoyCharacterLevelRow,
+} from '../master/liveBonusTables.ts';
 import { MoodType, PhotoAbilityType, StatusEffectType } from '../live/enums.ts';
 import { conversionStatusEfficacyType } from '../live/skillDefinitions.ts';
 import { maxActorSkills } from '../live/input.ts';
@@ -662,6 +666,94 @@ export function addLiveBonus(bonus: Map<number, number>, key: number, value: num
     failed('negative or overflowing live bonus');
   }
   bonus.set(key, current + value);
+}
+
+/**
+ * Port of Solis `staffBonuses`: each owned `UserStaff` row contributes the flat
+ * parameter bonus for its `StaffLevel` record to every deck card.
+ */
+export function addStaffLevelBonuses(
+  bonus: Map<number, number>,
+  staffs: Decoded[],
+  staffLevels: ReadonlyMap<string, number>,
+): void {
+  for (const staff of staffs) {
+    const parameterType = n(staff.ParameterType);
+    const level = n(staff.Level);
+    const advantage = staffLevels.get(`${parameterType}:${level}`);
+    if (advantage === undefined || advantage <= 0) continue;
+    const [flatType, , ok] = parameterPhotoTypes(parameterType);
+    if (!ok) continue;
+    addLiveBonus(bonus, flatType, advantage);
+  }
+}
+
+export type CompanyBondParameterInfo = {
+  BonusParameterType?: unknown;
+  BonusParameterUpPermil?: unknown;
+};
+
+export type CompanyBondCharacter = {
+  /** Master `Character.Type`: 1 = normal, 3/4 = special/collab. */
+  type: number;
+  enjoyPoint: number;
+  bonusParameterInfos?: readonly CompanyBondParameterInfo[];
+};
+
+function addCompanyEnjoyLevels(
+  bonus: Map<number, number>,
+  point: number,
+  levels: readonly CompanyEnjoyCharacterLevelRow[],
+): void {
+  for (const row of levels) {
+    if (row.requiredPoint > point) continue;
+    if (row.bonusParameterType <= 0 || row.bonusParameterUpPermil <= 0) continue;
+    const [, ratioType, ok] = parameterPhotoTypes(row.bonusParameterType);
+    if (!ok) continue;
+    addLiveBonus(bonus, ratioType, row.bonusParameterUpPermil);
+  }
+}
+
+/**
+ * Port of Solis `CompanyBonusResolver` (`company.ts`). Normal characters
+ * (`type === 1`) use their own `CompanyEnjoyPoint` (or stored bonus entries when
+ * the point is non-positive). Special/collab characters (`type === 3` or `4`)
+ * use the floored average point of all owned normal characters. Every
+ * `CompanyEnjoyCharacterLevel` tier reached at that point is added as a
+ * cumulative permil ratio bonus; other character types get no bond bonus.
+ */
+export function addCompanyBondBonuses(
+  bonus: Map<number, number>,
+  character: CompanyBondCharacter,
+  owned: readonly CompanyBondCharacter[],
+  levels: readonly CompanyEnjoyCharacterLevelRow[],
+): void {
+  if (character.type === 1) {
+    if (character.enjoyPoint > 0) {
+      addCompanyEnjoyLevels(bonus, character.enjoyPoint, levels);
+      return;
+    }
+    for (const info of character.bonusParameterInfos ?? []) {
+      const parameterType = n(info.BonusParameterType);
+      const upPermil = n(info.BonusParameterUpPermil);
+      if (parameterType <= 0 || upPermil <= 0) continue;
+      const [, ratioType, ok] = parameterPhotoTypes(parameterType);
+      if (!ok) continue;
+      addLiveBonus(bonus, ratioType, upPermil);
+    }
+    return;
+  }
+  if (character.type === 3 || character.type === 4) {
+    let sum = 0;
+    let count = 0;
+    for (const row of owned) {
+      if (row.type !== 1 || row.enjoyPoint < 0) continue;
+      sum += row.enjoyPoint;
+      count++;
+    }
+    if (count === 0) return;
+    addCompanyEnjoyLevels(bonus, Math.floor(sum / count), levels);
+  }
 }
 
 /**
@@ -1468,15 +1560,20 @@ export async function prepareLiveInput(
   const characters = await listElements(playerId, 'Characters', exec);
   const byCharacter = asMap(characters, (row) => s(row.CharacterId));
   const byMasterCharacter = asMap((await listCharacters()) as CharacterRow[], (row) => s(row.Id));
-  // not ported: sumire-sr has no UserStaff collection or StaffLevel master, so
-  // Solis' staff parameter bonus contributes nothing.
-  // not ported: sumire-sr has no CompanyEnjoyCharacterLevel master table (bond
-  // levels are derived in services/company.ts), so no company ratio bonus.
+  const companyBondCharacters: CompanyBondCharacter[] = characters.map((row) => ({
+    type: n(byMasterCharacter.get(s(row.CharacterId))?.Type),
+    enjoyPoint: n(row.CompanyEnjoyPoint),
+    bonusParameterInfos: Array.isArray(row.CompanyBonusParameterInfos)
+      ? (row.CompanyBonusParameterInfos as CompanyBondParameterInfo[])
+      : [],
+  }));
   const { bonuses: global, passives: globalPassives, equipment: equipmentBoost } =
     await prepareOwnedLiveAbilities(owned, q, exec);
   // Deck-wide effects join the owned-ability bonus map before any card copies
   // it, so `applyLiveCardStats` sees them as if they were the card's own.
   if (options?.extraDeckBonuses !== undefined) addLiveDeckBonuses(global, options.extraDeckBonuses);
+  const staffs = await listElements(playerId, 'Staffs', exec);
+  addStaffLevelBonuses(global, staffs, getStaffLevelMap());
   const userRow = (await getSingleton(playerId, 'User', exec)) ?? ({} as Decoded);
   const self: LiveUserInfo = {
     Index: 1,
@@ -1527,6 +1624,18 @@ export async function prepareLiveInput(
     };
     if (n(card.Level) <= 0) failed('live card has no effective level');
     const bonuses = new Map<number, number>(global);
+    addCompanyBondBonuses(
+      bonuses,
+      {
+        type: n(masterCharacter.Type),
+        enjoyPoint: n(userCharacter.CompanyEnjoyPoint),
+        bonusParameterInfos: Array.isArray(userCharacter.CompanyBonusParameterInfos)
+          ? (userCharacter.CompanyBonusParameterInfos as CompanyBondParameterInfo[])
+          : [],
+      },
+      companyBondCharacters,
+      getCompanyEnjoyCharacterLevels(),
+    );
     await prepareLiveEquipment(
       playerId,
       q,
