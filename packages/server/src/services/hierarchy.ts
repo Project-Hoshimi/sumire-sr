@@ -34,6 +34,7 @@ export const HIERARCHY_LEADERBOARD_GRADE_IDS: readonly string[] = ['hie-001', 'h
 
 const USER_HIERARCHY_MSG = 'Solis.Common.Proto.Transaction.UserHierarchy';
 const HIERARCHY_NOTI_INFO_MSG = 'Solis.Common.Proto.Api.HierarchyNotiInfo';
+const HIERARCHY_CHANGE_INFO_MSG = 'Solis.Common.Proto.Api.HierarchyChangeInfo';
 
 /** Server-only singleton marking that a player's VENUS points were backfilled. */
 const HIERARCHY_BACKFILL_FIELD = 'HierarchyBackfill';
@@ -368,6 +369,26 @@ export async function loadHierarchyStanding(
   const others = await otherHierarchyTotals(playerId, exec);
   const rank = leaderboardRankFor(grades, others, total);
   return { total, ...resolveHierarchyStanding(grades, total, rank) };
+}
+
+/**
+ * Issue #87: the `QuestStartResponse.HierarchyChangeInfo` slice. Pure: compares
+ * two `loadHierarchyStanding` snapshots and reports the VENUS point delta and
+ * the grade/rank the player stands at afterwards. `undefined` when no points
+ * were gained (`after.total <= before.total`), so callers omit the field.
+ */
+export function buildHierarchyChangeInfo(
+  before: HierarchyStanding & { total: number },
+  after: HierarchyStanding & { total: number },
+): Decoded | undefined {
+  if (after.total <= before.total) return undefined;
+  return {
+    __msg: HIERARCHY_CHANGE_INFO_MSG,
+    AddHierarchyPoint: after.total - before.total,
+    OldDetailGradeId: before.detailGradeId,
+    NewDetailGradeId: after.detailGradeId,
+    CurrentRank: after.rank,
+  } as Decoded;
 }
 
 /**
