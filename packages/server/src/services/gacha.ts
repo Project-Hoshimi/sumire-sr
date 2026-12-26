@@ -22,6 +22,7 @@ import { cosmeticGrantsForCard } from './cardCosmetics.ts';
 import { applyCardBloomPt, grantDuplicateMedal } from './cardBloom.ts';
 import { evolveOnDuplicate } from './cardEvolution.ts';
 import {
+  attachSpentItems,
   consume,
   consumptionResult,
   consumptionSpendsStones,
@@ -917,8 +918,10 @@ register(
         const resourceId = gacha?.ExchangeResourceId ? String(gacha.ExchangeResourceId) : '';
         if (amount > 0 && type === RESOURCE_ITEM) {
           const before = await getItemAmount(pl.id, resourceId, tx);
-          await spendItem(pl.id, resourceId, amount, tx);
-          consumptionResults.push(consumptionResult(RESOURCE_ITEM, resourceId, amount, before, before - amount));
+          const spent = await spendItem(pl.id, resourceId, amount, tx);
+          consumptionResults.push(
+            attachSpentItems(consumptionResult(RESOURCE_ITEM, resourceId, amount, before, before - amount), spent),
+          );
         } else if (amount > 0 && (type === RESOURCE_STONE || type === 16)) {
           const before = await getCurrencyLocal(pl.id, type, tx);
           await spendCurrency(pl.id, 'freeJewel', amount, tx);

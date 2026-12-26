@@ -695,7 +695,7 @@ register(
   'Activity:FetchPromotionSteps',
   async (ctx) => {
     const req = ctx.request;
-    if (!req || Number(req.Step ?? 0) < 0) throw new Error('step must not be negative');
+    if (!req || Number(req.Step ?? 0) < 0) rejectRequest('step must not be negative', ERROR_CODE.INVALID_ARGUMENT);
     const player = await playerForAccount(accountOf(ctx), 'Activity:FetchPromotionSteps');
     return withPlayerTx(player.id, async (tx) => {
       const state = await loadState(player.id, tx);
@@ -716,7 +716,7 @@ register(
   'Activity:StartPromotion',
   async (ctx) => {
     const req = ctx.request;
-    if (!req || !req.ActivityPromotionId) throw new Error('activityPromotionId is required');
+    if (!req || !req.ActivityPromotionId) rejectRequest('activityPromotionId is required', ERROR_CODE.INVALID_ARGUMENT);
     const player = await playerForAccount(accountOf(ctx), 'Activity:StartPromotion');
     return withPlayerTx(player.id, async (tx) => {
       const state = await loadState(player.id, tx);
@@ -724,7 +724,7 @@ register(
 
       const promotionId = String(req.ActivityPromotionId);
       const def = await getActivityPromotion(promotionId);
-      if (!def) throw new Error(`promotion "${promotionId}" is not unlocked`);
+      if (!def) rejectRequest(`promotion "${promotionId}" is not unlocked`, ERROR_CODE.CONDITION_INVALID);
 
       const now = Date.now();
       const characterIds = Array.isArray(req.CharacterIds) ? (req.CharacterIds as string[]) : [];
@@ -751,12 +751,12 @@ register(
       let availableSteps = 0;
       for (const character of characters) {
         if (Number(character.ActivityStamina ?? 0) < requiredStamina) {
-          throw new Error(`character "${String(character.CharacterId)}" has insufficient activity stamina`);
+          rejectRequest(`character "${String(character.CharacterId)}" has insufficient activity stamina`, ERROR_CODE.RESOURCE_NOT_ENOUGH);
         }
         availableSteps += Math.floor(Number(character.ActivityStamina ?? 0) / consumption);
       }
       if (availableSteps <= 0) {
-        throw new Error('the selected characters have insufficient activity stamina');
+        rejectRequest('the selected characters have insufficient activity stamina', ERROR_CODE.RESOURCE_NOT_ENOUGH);
       }
       if (availableSteps > MAX_INT32) availableSteps = MAX_INT32;
       if (availableSteps > Math.floor((Number.MAX_SAFE_INTEGER - now) / (secondsPerStep * 1000))) {
@@ -885,7 +885,7 @@ register(
   async (ctx) => {
     const req = ctx.request;
     if (!req || !req.ItemId || Number(req.Amount ?? 0) <= 0) {
-      throw new Error('a positive promotion item amount is required');
+      rejectRequest('a positive promotion item amount is required', ERROR_CODE.INVALID_ARGUMENT);
     }
     const itemId = String(req.ItemId);
     const amount = Number(req.Amount);
@@ -897,12 +897,12 @@ register(
       const item = await getItem(itemId);
       const itemType = Number(item?.Type ?? 0);
       if (itemType !== ITEM_TYPE_PROMOTION_SHORTEN && itemType !== ITEM_TYPE_PROMOTION_SPECIAL_SHORTEN) {
-        throw new Error(`item "${itemId}" cannot shorten promotions`);
+        rejectRequest(`item "${itemId}" cannot shorten promotions`, ERROR_CODE.CONDITION_INVALID);
       }
       const value = Number(item?.Value ?? 0);
       if (value <= 0) throw new Error('promotion item has no shortening value');
       if ((await getItemAmount(player.id, itemId, tx)) < amount) {
-        throw new Error('promotion shortening item is insufficient');
+        rejectRequest('promotion shortening item is insufficient', ERROR_CODE.RESOURCE_NOT_ENOUGH);
       }
       const updated: Decoded = { __msg: UPDATED_DATA_MSG } as Decoded;
       await spendItem(player.id, itemId, amount, tx);

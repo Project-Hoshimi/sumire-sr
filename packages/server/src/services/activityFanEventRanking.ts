@@ -42,7 +42,7 @@ register('Activity:GetFanEventRanking', async ctx => {
     RankInfos: board.slice(0, DISPLAY_COUNT).map(({ player, userId, user, score, points, rank }) => ({
       __msg: 'Solis.Common.Proto.Api.FanEventRankingInfo',
       Rank: rank, Score: scoreValue(score), UserId: userId, Name: player.name,
-      ManagerLevel: player.level, CharacterIds: decodeJsonSingletonBlob(points!)?.[id].CharacterIds, EmblemId: user.EmblemId,
+      ManagerLevel: player.level, CharacterIds: (points && decodeJsonSingletonBlob(points)?.[id]?.CharacterIds) ?? [], EmblemId: user.EmblemId,
     })),
     CommonResponse: commonResponse({}),
   };

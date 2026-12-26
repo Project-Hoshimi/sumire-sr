@@ -21,6 +21,7 @@ import { applyBirthdayToHomeEnter, applyBirthdayToHomeLogin, birthdayLoginFields
 import { applyActiveMarathonToHomeEnter } from './marathon/index.ts';
 import { applyActiveRaceToHomeEnter } from './race/index.ts';
 import { withPlayerTx } from '../db/tx.ts';
+import { reconcileOwnedCardStories } from './cardStories.ts';
 import { hasReceivableGift, postStarterGifts } from './gift.ts';
 import { accountOf, commonResponse, lessonHomeFields, playerForAccount, reconcileLessonState } from './activity.ts';
 import { activePromotionForHome, promotionInfoForHome } from './activityPromotion.ts';
@@ -214,6 +215,33 @@ function applyNarrative(body: Decoded, narrative: Decoded | null, replaceAll: bo
 }
 
 /**
+ * Issue #87: reconcile the story episodes owned cards have unlocked into the
+ * player's `Stories` collection (deferred from `Quest:Start`). Runs once per
+ * `Home:Enter` for non-sandbox players, matching `reconcileNarrative`; the
+ * freshly persisted rows are merged into each response path's
+ * `CommonResponse.UpdatedData.Stories` so the client sees them.
+ */
+async function reconcileCardStoriesForHome(
+  pl: { id: string } | null | undefined,
+): Promise<Decoded[]> {
+  if (!pl || isSandbox()) return [];
+  const playerId = pl.id;
+  return withPlayerTx(playerId, (tx) => reconcileOwnedCardStories(playerId, tx));
+}
+
+function mergeCardStories(decoded: Decoded, rows: Decoded[]): void {
+  if (rows.length === 0) return;
+  decoded.CommonResponse ??= {
+    __msg: COMMON_RESPONSE_MSG,
+    UpdatedData: { __msg: UPDATED_DATA_MSG },
+    DeletedData: { __msg: DELETED_DATA_MSG },
+  };
+  const common = decoded.CommonResponse as Decoded;
+  const updated = (common.UpdatedData ??= { __msg: UPDATED_DATA_MSG } as Decoded) as Decoded;
+  updated.Stories = [...((updated.Stories as Decoded[] | undefined) ?? []), ...rows];
+}
+
+/**
  * Race block of `Home:Enter`: the `HomeEventInfo.RaceInfos` banner rows plus the
  * first-visit race state of every open race (starting race points included in
  * `CommonResponse.UpdatedData`). Runs in the player's transaction so the state
@@ -252,6 +280,7 @@ register('Home:Enter', async (ctx) => {
   if (pl && narrative) {
     await withPlayerTx(pl.id, (tx) => reconcileNarrative(pl.id, now, narrative, 'all', '', tx));
   }
+  const cardStories = await reconcileCardStoriesForHome(pl);
 
   const activity = pl
     ? await withPlayerTx(pl.id, async (tx) =>
@@ -297,6 +326,7 @@ register('Home:Enter', async (ctx) => {
       applyActiveMarathonToHomeEnter(body);
       await applyRaceHomeEnter(body, pl);
       applyNarrative(body, narrative, true);
+      mergeCardStories(body, cardStories);
       if (payslip) body.Payslip = payslip;
       else delete body.Payslip;
       const w = new Writer();
@@ -322,6 +352,7 @@ register('Home:Enter', async (ctx) => {
     applyActiveMarathonToHomeEnter(body);
     await applyRaceHomeEnter(body, pl);
     applyNarrative(body, narrative, true);
+    mergeCardStories(body, cardStories);
     if (payslip) body.Payslip = payslip;
     else delete body.Payslip;
     const w = new Writer();
@@ -346,6 +377,7 @@ register('Home:Enter', async (ctx) => {
   applyActiveMarathonToHomeEnter(decoded);
   await applyRaceHomeEnter(decoded, pl);
   applyNarrative(decoded, narrative, false);
+  mergeCardStories(decoded, cardStories);
   if (payslip) decoded.Payslip = payslip;
   else delete decoded.Payslip;
   const w = new Writer();

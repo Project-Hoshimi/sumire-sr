@@ -198,10 +198,13 @@ function addMissionProgress(mission: Decoded, master: Decoded, amount: LiveInteg
   if (!missionCanProgress(mission)) return { newlyCompleted: false, changed: false };
   const progress = score64(mission.Progress);
   const current = score64(mission.CurrentThreshold);
-  if (current === 0n) throw new Error(`mission ${String(mission.MissionId)} has invalid user progress`);
+  if (current === 0n) return { newlyCompleted: false, changed: false };
   const thresholds = (Array.isArray(master.Progresses) ? master.Progresses as Decoded[] : []).map(p => score64(p.Threshold));
   if (!thresholds.includes(current)) {
-    throw new Error(`mission ${String(mission.MissionId)} user threshold is absent from master data`);
+    // A CurrentThreshold beyond the local master data (imported accounts, tiers
+    // above the local master.db max) is left untouched, like Mission:List and
+    // Mission:Receive do for unknown thresholds.
+    return { newlyCompleted: false, changed: false };
   }
   const maximum = thresholds.reduce((a, b) => a > b ? a : b, 0n);
   const total = progress + score64(amount);

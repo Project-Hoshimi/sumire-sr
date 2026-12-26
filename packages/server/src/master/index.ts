@@ -229,6 +229,16 @@ export async function listCardLevelReleases(id: string) {
     .orderBy(master.masterCardLevelRelease.Level);
 }
 
+/** Batch form of `listCardLevelReleases` over many ids (ordered per id by Level). */
+export async function listCardLevelReleasesByIds(ids: string[]) {
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(master.masterCardLevelRelease)
+    .where(inArray(master.masterCardLevelRelease.Id, ids))
+    .orderBy(asc(master.masterCardLevelRelease.Id), asc(master.masterCardLevelRelease.Level));
+}
+
 export async function listCards() {
   return db.select().from(master.masterCard);
 }

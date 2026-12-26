@@ -7,6 +7,7 @@ import {
   removeElements,
 } from './playerState.ts';
 import { dailyTicketExpiry, isDailyTicket } from './dailyTickets.ts';
+import { ERROR_CODE, rejectRequest } from './errors.ts';
 import { evolveOnDuplicate } from './cardEvolution.ts';
 import { unlockCardStories } from './cardStories.ts';
 import { applyCardRelease, cardReleaseForCard } from './cardRelease.ts';
@@ -55,6 +56,28 @@ export async function getItemAmount(
   return batches.reduce((total, item) => total + Number(item.Amount ?? 0), 0);
 }
 
+/**
+ * Amount of an item held in undated (permanent / legacy) batches only, plus
+ * whether any dated batch for the same item exists. Dated batches are distinct
+ * per ExpiredTime and must not be folded into the undated total.
+ */
+export async function getUndatedItemState(
+  playerId: string,
+  itemId: string,
+  exec: Executor = db,
+  now = Date.now(),
+): Promise<{ amount: number; hasDated: boolean }> {
+  const items = await listElements(playerId, ITEMS, exec, now);
+  let amount = 0;
+  let hasDated = false;
+  for (const item of items) {
+    if (item.ItemId !== itemId) continue;
+    if (Number(item.ExpiredTime ?? 0) > 0) hasDated = true;
+    else amount += Number(item.Amount ?? 0);
+  }
+  return { amount, hasDated };
+}
+
 /** Return the changed batch, which is also the absolute UpdatedData row. */
 export async function grantItem(
   playerId: string,
@@ -96,7 +119,7 @@ export async function spendItem(
     remaining -= used;
     if (!remaining) break;
   }
-  if (remaining) throw new Error(`insufficient item ${itemId}: have ${amount - remaining}, need ${amount}`);
+  if (remaining) rejectRequest(`insufficient item ${itemId}: have ${amount - remaining}, need ${amount}`, ERROR_CODE.RESOURCE_NOT_ENOUGH);
   await removeElements(playerId, ITEMS, changed.filter(item => !item.Amount), exec);
   await putElements(playerId, ITEMS, changed.filter(item => item.Amount), exec);
   return changed;
