@@ -29,7 +29,7 @@ import { MAX_INT32, RES_ITEM } from './activity.ts';
 import { applyCardStats } from './card.ts';
 import { applyCardRelease, cardReleaseForCard } from './cardRelease.ts';
 import { ConditionEvaluator } from './conditions.ts';
-import { buildHierarchyChangeInfo, loadHierarchyStanding, reconcileHierarchyNotification } from './hierarchy.ts';
+import { loadHierarchyTotal, loadHierarchyChangeInfo, reconcileHierarchyNotification } from './hierarchy.ts';
 import { towerRanking } from './questTowerRanking.ts';
 import { contestPlacements, contestRanking, contestReplay, saveContestBest } from './questContest.ts';
 import { refreshSnapshot } from './salary.ts';
@@ -897,13 +897,14 @@ export function questStartHandler(play = playQuest) {
           ? await contestPlacements(playerId, old, result.Cleared === true, score, now, tx)
           : undefined;
 
-        // Issue #87: snapshot the VENUS standing before any reward grants so the
-        // response can report the hierarchy change this quest start caused.
-        let hierarchyBefore: Awaited<ReturnType<typeof loadHierarchyStanding>> | undefined;
+        // Issue #87: capture the player's VENUS total before any reward grants so
+        // the response can report the hierarchy change this quest start caused.
+        // Cheap point-only read: no grade master table, no full-server scan.
+        let hierarchyBeforeTotal = 0;
         let hierarchyChange: Decoded | undefined;
 
         if (result.Cleared === true) {
-          hierarchyBefore = await loadHierarchyStanding(playerId, tx);
+          hierarchyBeforeTotal = await loadHierarchyTotal(playerId, tx);
           let managerBonus = 0;
           let goldBonus = 0;
           for (const card of result.UserInfos?.[0]?.UserDeck?.Cards ?? []) {
@@ -960,11 +961,8 @@ export function questStartHandler(play = playQuest) {
             reward.AchievedRankRewards = rewards;
             old.HighestRank = placement.after;
           }
-          if (updated.Hierarchy !== undefined && hierarchyBefore) {
-            hierarchyChange = buildHierarchyChangeInfo(
-              hierarchyBefore,
-              await loadHierarchyStanding(playerId, tx),
-            );
+          if (updated.Hierarchy !== undefined) {
+            hierarchyChange = await loadHierarchyChangeInfo(playerId, hierarchyBeforeTotal, tx);
           }
           await putElements(playerId, 'Areas', [areaState], tx);
           pushUpdated(updated, 'Areas', areaState);

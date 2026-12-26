@@ -373,7 +373,7 @@ export async function loadHierarchyStanding(
 
 /**
  * Issue #87: the `QuestStartResponse.HierarchyChangeInfo` slice. Pure: compares
- * two `loadHierarchyStanding` snapshots and reports the VENUS point delta and
+ * two grade/rank snapshots and reports the VENUS point delta and
  * the grade/rank the player stands at afterwards. `undefined` when no points
  * were gained (`after.total <= before.total`), so callers omit the field.
  */
@@ -389,6 +389,53 @@ export function buildHierarchyChangeInfo(
     NewDetailGradeId: after.detailGradeId,
     CurrentRank: after.rank,
   } as Decoded;
+}
+
+/**
+ * Issue #87 (CI): the player's current VENUS total WITHOUT touching the grade
+ * master table or scanning other players' rows — `0` when the player has no
+ * points yet. Goes through `loadUserHierarchy` so the one-time main-quest
+ * backfill runs here too: a pre-grant snapshot must already include the
+ * backfilled points, or the later `grantHierarchyPoint` (which backfills
+ * during grants) would inflate the reported delta with them. Cheap enough to
+ * snapshot before every quest clear once the backfill singleton exists.
+ */
+export async function loadHierarchyTotal(playerId: string, exec: Executor = db): Promise<number> {
+  const hierarchy = await loadUserHierarchy(playerId, exec);
+  return hierarchyTotal(hierarchy);
+}
+
+/**
+ * Issue #87: the `QuestStartResponse.HierarchyChangeInfo` slice built from a
+ * cheap pre-grant total instead of a full pre-grant standing. The after
+ * standing is loaded once, and only when a hierarchy grant actually happened;
+ * the grade master and the other players' totals are queried once and reused
+ * for both the before and after standings. The before detail grade is resolved
+ * at `beforeTotal` with the rank the player held at that total. `undefined`
+ * when no points were gained.
+ */
+export async function loadHierarchyChangeInfo(
+  playerId: string,
+  beforeTotal: number,
+  exec: Executor = db,
+): Promise<Decoded | undefined> {
+  const hierarchy = await loadUserHierarchy(playerId, exec);
+  const afterTotal = hierarchyTotal(hierarchy);
+  if (afterTotal <= beforeTotal) return undefined;
+  if (isSandbox()) {
+    return buildHierarchyChangeInfo(
+      { total: beforeTotal, ...sandboxHierarchyStanding() },
+      { total: afterTotal, ...sandboxHierarchyStanding() },
+    );
+  }
+  const grades = (await listHierarchyDetailGrades()) as Grade[];
+  const others = await otherHierarchyTotals(playerId, exec);
+  const beforeRank = leaderboardRankFor(grades, others, beforeTotal);
+  const afterRank = leaderboardRankFor(grades, others, afterTotal);
+  return buildHierarchyChangeInfo(
+    { total: beforeTotal, ...resolveHierarchyStanding(grades, beforeTotal, beforeRank) },
+    { total: afterTotal, ...resolveHierarchyStanding(grades, afterTotal, afterRank) },
+  );
 }
 
 /**
